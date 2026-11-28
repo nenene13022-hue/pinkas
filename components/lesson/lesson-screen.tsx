@@ -116,12 +116,12 @@ export function LessonScreen({
 
         <TabsContent value="quiz" keepMounted className="pt-4">
           <p className="mb-4 text-sm text-muted-foreground">
-            בכל פעם 12 שאלות אחרות: חלק מהמאגר, וחישובים עם מספרים חדשים. שאלות שטעית בהן חוזרות קודם.
+            בכל פעם 12 שאלות: מושגים מהמאגר, וחישובים חדשים באותה תבנית. המספרים המקוריים נשארים בסיכום.
           </p>
           <QuizRunner
             quizId={`${courseId}/${lessonId}`}
             questions={playQuestions}
-            practice={{ bankPerLesson: 8, generatedCount: 4 }}
+            practice={{ bankPerLesson: 6, generatedCount: 6 }}
             onComplete={(results) => recordLesson(lessonKey(courseId, lessonId), results)}
           />
         </TabsContent>

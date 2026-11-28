@@ -55,7 +55,7 @@ test("two practice sessions draw different questions", () => {
   });
   assert.equal(first.length, 12);
   assert.equal(second.length, 12);
-  assert.ok(first.some((item) => item.id.startsWith("l1-gen-")));
+  assert.ok(first.some((item) => item.id.startsWith("l1-")));
   assert.notDeepEqual(
     first.map((item) => item.prompt),
     second.map((item) => item.prompt),
@@ -80,8 +80,8 @@ test("a mixed session takes questions from both lessons", () => {
   });
   assert.ok(session.some((item) => item.lessonId === "national-accounts" && !item.id.startsWith("l")));
   assert.ok(session.some((item) => item.lessonId === "consumption" && item.id.startsWith("b")));
-  assert.ok(session.some((item) => item.id.startsWith("l1-gen-")));
-  assert.ok(session.some((item) => item.id.startsWith("l2-gen-")));
+  assert.ok(session.some((item) => item.id.startsWith("l1-")));
+  assert.ok(session.some((item) => item.id.startsWith("l2-")));
 });
 
 test("seen history keeps a wrong answer until it is corrected", () => {

@@ -21,9 +21,10 @@ export function buildPracticeSession({
   bankPerLesson: number;
   generatedCount: number;
 }): SessionQuestion[] {
-  const lessons = [...new Set(bank.map((question) => question.lessonId))];
+  const conceptual = bank.filter((question) => !question.calc);
+  const lessons = [...new Set(conceptual.map((question) => question.lessonId))];
   const fromBank = lessons.flatMap((lessonId) => {
-    const group = bank.filter((question) => question.lessonId === lessonId);
+    const group = conceptual.filter((question) => question.lessonId === lessonId);
     return takePractice(practiceOrder(group, seen, rng), bankPerLesson, rng);
   });
   const perLessonGenerated = Math.max(1, Math.ceil(generatedCount / Math.max(lessons.length, 1)));

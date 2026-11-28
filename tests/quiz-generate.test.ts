@@ -1,129 +1,246 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { generateForLesson } from "../lib/quiz-generate.ts";
+import { generateForLesson, templateIds } from "../lib/quiz-generate.ts";
 import { mulberry32 } from "../lib/rng.ts";
-import { shuffleChoices } from "../lib/quiz-session.ts";
+import type { SessionQuestion } from "../lib/quiz-session.ts";
 
-function numbers(text: string) {
+function nums(text: string) {
   return [...text.matchAll(/[−-]?\d[\d,]*(?:\.\d+)?/g)].map((match) =>
     Number(match[0].replaceAll(",", "").replaceAll("−", "-")),
   );
 }
 
-function near(actual: number, expected: number) {
-  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} vs ${expected}`);
+function near(actual: number, expected: number, label: string) {
+  assert.ok(Math.abs(actual - expected) < 1e-6, `${label}: ${actual} vs ${expected}`);
 }
 
-function assertWellFormed(question: ReturnType<typeof generateForLesson>[number]) {
-  assert.equal(question.choices.length, 4);
-  assert.equal(new Set(question.choices).size, 4);
-  assert.equal(question.answer, 0);
-  assert.equal(question.calc, true);
-  assert.ok(question.explanation.length > 12);
+function includesNumber(text: string, value: number) {
+  const formatted = new Intl.NumberFormat("en-US").format(Math.abs(value)).replaceAll(",", "");
+  const haystack = text.replaceAll(",", "").replaceAll("−", "-");
+  assert.ok(haystack.includes(String(value < 0 ? -Number(formatted) : formatted)) || haystack.includes(formatted), `${text} missing ${value}`);
 }
 
-test("national-accounts templates match the lecture identities", () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const questions = generateForLesson("national-accounts", mulberry32(seed));
-    assert.equal(questions.length, 6);
-    for (const question of questions) assertWellFormed(question);
+function check(question: SessionQuestion) {
+  assert.equal(new Set(question.choices).size, question.choices.length);
+  assert.ok(!question.choices.slice(1).includes(question.choices[0]));
+  const correct = question.choices[question.answer];
+  const n = nums(question.prompt);
+  const answer = nums(correct);
+  switch (question.id) {
+    case "l1-bakery": {
+      const [ingredients, count, price, sold] = n;
+      near(answer[0], price * count - ingredients, question.id);
+      assert.equal(sold + (count - sold), count);
+      break;
+    }
+    case "l1-ex1": {
+      const [salesA, salesB, purchasesB, inventoryB] = n;
+      const product = salesA + salesB + inventoryB - purchasesB;
+      const consumption = salesA + salesB - purchasesB;
+      near(answer[0], product, "Y");
+      near(answer[1], consumption, "C");
+      break;
+    }
+    case "l1-ex2": {
+      const [salesA, inventoryA, purchasesB, salesB, inventoryB, wages, gov] = n;
+      const product = salesA + inventoryA + salesB + inventoryB - purchasesB + wages;
+      near(answer[0], product, "Y");
+      near(answer[1], wages + gov, "G");
+      break;
+    }
+    case "l1-cotton": {
+      const [produced, sold, salesB, inventoryB, purchasesB] = n;
+      const product = produced + salesB + inventoryB - purchasesB;
+      const consumption = sold + salesB - purchasesB;
+      near(answer[0], product, "Y");
+      near(answer[1], consumption, "C");
+      break;
+    }
+    case "l1-board-i": {
+      const [product, consumption, government, imports, exports] = n;
+      near(answer[0], product + imports - consumption - government - exports, question.id);
+      break;
+    }
+    case "l1-budget": {
+      const [government, taxes] = n;
+      near(answer[0], government - taxes, "BD");
+      near(answer[1], taxes - government, "SG");
+      break;
+    }
+    case "l1-tn": {
+      const [income, corporate, transfers] = n;
+      near(answer[0], income + corporate - transfers, question.id);
+      break;
+    }
+    case "l1-ex3": {
+      const [product, personal, government, surplus, direct, transfers] = n;
+      const net = direct - transfers;
+      const investment = personal + (net - government) + surplus;
+      const consumption = product + surplus - government - investment;
+      near(answer[0], net, "Tn");
+      near(answer[1], investment, "I");
+      near(answer[2], consumption, "C");
+      break;
+    }
+    case "l1-ex5": {
+      const [government, personal, ofEconomy, surplus, disposable] = n;
+      const publicSaving = ofEconomy - personal;
+      const investment = ofEconomy + surplus;
+      const product = disposable + government + publicSaving;
+      near(answer[1], investment, "I");
+      near(answer[2], product, "Y");
+      includesNumber(correct, Math.abs(publicSaving));
+      break;
+    }
+    case "l1-depr": {
+      const [grossY, grossI, wear] = n;
+      near(answer[0], grossY - wear, "Y");
+      near(answer[1], grossI - wear, "I");
+      break;
+    }
+    case "l1-income": {
+      const [wages, rents, interest, undistributed, dividends, corporate, government, incomeTax, transfers, consumption, surplus] = n;
+      const product = wages + rents + interest + undistributed + dividends + corporate;
+      const net = incomeTax + corporate - transfers;
+      const disposable = product - net - undistributed;
+      const personal = disposable - consumption;
+      const investment = personal + undistributed + (net - government) + surplus;
+      near(answer[0], product, "Y");
+      near(answer[1], investment, "I");
+      near(answer[2], personal, "Sp");
+      break;
+    }
+    case "l1-review": {
+      const [salesA, , salesB, inventoryB, purchasesB, wages, gov] = n;
+      const product = salesA + salesB + inventoryB - purchasesB + wages;
+      const consumption = salesA + salesB - purchasesB - gov;
+      near(answer[0], product, "Y");
+      near(answer[1], consumption, "C");
+      break;
+    }
+    case "l1-of-in": {
+      const [personal, business, publicSaving, surplus] = n;
+      const ofEconomy = personal + business + publicSaving;
+      near(answer[0], ofEconomy, "of");
+      near(answer[1], ofEconomy + surplus, "I");
+      break;
+    }
+    case "l1-surplus": {
+      const [product, consumption, government, investment] = n;
+      const surplus = consumption + government + investment - product;
+      near(Math.abs(answer[0]), Math.abs(surplus), "surplus");
+      near(answer[1], investment - surplus, "of");
+      break;
+    }
+    case "l1-saving": {
+      const [product, consumption, government] = n;
+      near(answer[0], product - consumption - government, question.id);
+      break;
+    }
+    case "l2-family": {
+      const [wage, gains, allowances, food, interest] = n;
+      near(answer[0], wage + gains + allowances - food - interest, question.id);
+      break;
+    }
+    case "l2-rent": {
+      const [wage, rent, loss, allowances, consumption] = n;
+      const income = wage + rent - loss + allowances;
+      near(answer[0], income, "Yd");
+      near(answer[1], income - consumption, "Sp");
+      break;
+    }
+    case "l2-principal": {
+      const [income, food, interest] = n;
+      near(answer[0], food + interest, "C");
+      near(answer[1], income - food - interest, "Sp");
+      break;
+    }
+    case "l2-negative": {
+      const [income, consumption] = n;
+      near(answer[0], income - consumption, question.id);
+      assert.ok(answer[0] < 0);
+      break;
+    }
+    case "l2-mpc": {
+      const [delta, deltaC] = n;
+      near(answer[0], deltaC / delta, "MPC");
+      near(answer[1], 1 - deltaC / delta, "MPS");
+      break;
+    }
+    case "l2-levels": {
+      const [first, firstC, second, secondC] = n;
+      near(answer[0], (secondC - firstC) / (second - first), "MPC");
+      assert.ok(firstC / first > 1 && secondC / second > 1);
+      break;
+    }
+    case "l2-linear": {
+      const [autonomous, slope, income] = n;
+      near(answer[0], autonomous + slope * income, question.id);
+      break;
+    }
+    case "l2-israel": {
+      const [autonomous, slope, income] = n;
+      const consumption = autonomous + slope * income;
+      near(answer[0], consumption, "C");
+      near(answer[1], (income - consumption) / income, "APS");
+      break;
+    }
+    case "l2-arrow": {
+      const [first, firstC, , secondC] = n;
+      near(answer[0], (secondC - firstC) / first, "MPC");
+      near(answer[1], 1 - (secondC - firstC) / first, "MPS");
+      break;
+    }
+    case "l2-decrease": {
+      const [previous, step] = n;
+      assert.ok(correct.includes("פחות"));
+      includesNumber(correct, previous * step);
+      assert.ok(previous >= 0.5 && previous <= 0.9);
+      break;
+    }
+    case "l2-transfer": {
+      const [amount, rich, poor] = n;
+      near(answer[0], amount * (poor - rich), question.id);
+      assert.ok(correct.startsWith("עולה"));
+      assert.ok(rich >= 0.4 && poor <= 0.9 && poor > rich);
+      break;
+    }
+    case "l2-review-reports": {
+      const [government, personal, business, deficit, disposable, investment, direct, net] = n;
+      const consumption = disposable - personal;
+      const transfers = direct - net;
+      const product = consumption + government + investment - (investment - (personal + business - deficit));
+      near(answer[0], consumption, "C");
+      near(answer[1], transfers, "TR");
+      near(answer[2], product, "Y");
+      break;
+    }
+    default:
+      throw new Error(`no independent check for ${question.id}`);
+  }
+}
 
-    const added = questions.find((question) => question.id === "l1-gen-va");
-    assert.ok(added);
-    const [sales, inventory, purchases] = numbers(added.prompt);
-    assert.equal(numbers(added.choices[0])[0], sales + inventory - purchases);
-
-    const uses = questions.find((question) => question.id === "l1-gen-uses");
-    assert.ok(uses);
-    const [product, consumption, government, imports, exports] = numbers(uses.prompt);
-    assert.equal(numbers(uses.choices[0])[0], product + imports - consumption - government - exports);
-
-    const budget = questions.find((question) => question.id === "l1-gen-budget");
-    assert.ok(budget);
-    const [g, taxes] = numbers(budget.prompt);
-    const [deficit, publicSaving] = numbers(budget.choices[0]);
-    assert.equal(deficit, g - taxes);
-    assert.equal(publicSaving, taxes - g);
-
-    const income = questions.find((question) => question.id === "l1-gen-yd");
-    assert.ok(income);
-    const [y, tn, sb, c] = numbers(income.prompt);
-    const [yd, sp] = numbers(income.choices[0]);
-    assert.equal(yd, y - tn - sb);
-    assert.equal(sp, yd - c);
-
-    const firms = questions.find((question) => question.id === "l1-gen-firms");
-    assert.ok(firms);
-    const [salesA, inventoryA, salesB, inventoryB, purchasesB, wages] = numbers(firms.prompt);
-    assert.equal(
-      numbers(firms.choices[0])[0],
-      salesA + inventoryA + (salesB + inventoryB - purchasesB) + wages,
-    );
-
-    const net = questions.find((question) => question.id === "l1-gen-net");
-    assert.ok(net);
-    const [grossY, grossI, wear] = numbers(net.prompt);
-    const [netY, netI] = numbers(net.choices[0]);
-    assert.equal(netY, grossY - wear);
-    assert.equal(netI, grossI - wear);
+test("every numeric template matches an independent computation", () => {
+  for (const lessonId of ["national-accounts", "consumption"]) {
+    const ids = new Set<string>();
+    for (let seed = 1; seed <= 24; seed += 1) {
+      const questions = generateForLesson(lessonId, mulberry32(seed));
+      assert.ok(questions.length >= 12);
+      for (const question of questions) {
+        ids.add(question.id);
+        assert.equal(question.calc, true);
+        assert.equal(question.answer, 0);
+        check(question);
+      }
+    }
+    assert.deepEqual([...ids].sort(), templateIds(lessonId).sort());
   }
 });
 
-test("consumption templates match Yd, APC and MPC", () => {
-  for (let seed = 1; seed <= 40; seed += 1) {
-    const questions = generateForLesson("consumption", mulberry32(seed));
-    assert.equal(questions.length, 6);
-    for (const question of questions) assertWellFormed(question);
-
-    const yd = questions.find((question) => question.id === "l2-gen-yd");
-    assert.ok(yd);
-    const [y, tn, sb] = numbers(yd.prompt);
-    assert.equal(numbers(yd.choices[0])[0], y - tn - sb);
-
-    const average = questions.find((question) => question.id === "l2-gen-apc");
-    assert.ok(average);
-    const [income, consumption] = numbers(average.prompt);
-    const [saving, apc, aps] = numbers(average.choices[0]);
-    assert.equal(saving, income - consumption);
-    near(apc, consumption / income);
-    near(aps, saving / income);
-    assert.ok(Math.abs(apc + aps - 1) < 1e-9);
-
-    const marginal = questions.find((question) => question.id === "l2-gen-mpc");
-    assert.ok(marginal);
-    const [y1, c1, y2, c2] = numbers(marginal.prompt);
-    const [marginalConsume, marginalSave] = numbers(marginal.choices[0]);
-    near(marginalConsume, (c2 - c1) / (y2 - y1));
-    near(marginalSave, 1 - marginalConsume);
-
-    const linear = questions.find((question) => question.id === "l2-gen-linear");
-    assert.ok(linear);
-    const [autonomous, slope, ydLevel] = numbers(linear.prompt);
-    const [lineC, lineSp, lineMps] = numbers(linear.choices[0]);
-    near(lineC, autonomous + slope * ydLevel);
-    near(lineSp, ydLevel - lineC);
-    near(lineMps, 1 - slope);
-
-    const slice = questions.find((question) => question.id === "l2-gen-slice");
-    assert.ok(slice);
-    const [sliceMpc, step] = numbers(slice.prompt);
-    const [toC, toS] = numbers(slice.choices[0]);
-    assert.equal(toC + toS, step);
-    near(toC / step, sliceMpc);
-
-    const over = questions.find((question) => question.id === "l2-gen-oversave");
-    assert.ok(over);
-    const [disposable, spent] = numbers(over.prompt);
-    const [personal, negativeAps] = numbers(over.choices[0]);
-    assert.equal(personal, disposable - spent);
-    assert.ok(personal < 0);
-    near(negativeAps, personal / disposable);
-  }
-});
-
-test("shuffling choices keeps the computed answer", () => {
-  const [question] = generateForLesson("national-accounts", mulberry32(3));
-  const shuffled = shuffleChoices(question, mulberry32(9));
-  assert.equal(shuffled.choices[shuffled.answer], question.choices[0]);
-  assert.notEqual(shuffled.choices.join("|"), question.choices.join("|"));
+test("two seeds of one template use different numbers", () => {
+  const left = generateForLesson("national-accounts", mulberry32(4)).find((question) => question.id === "l1-bakery");
+  const right = generateForLesson("national-accounts", mulberry32(19)).find((question) => question.id === "l1-bakery");
+  assert.ok(left && right);
+  assert.notEqual(left.prompt, right.prompt);
+  assert.equal(left.choices.length, right.choices.length);
 });

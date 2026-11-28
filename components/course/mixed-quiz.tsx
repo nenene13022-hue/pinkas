@@ -38,12 +38,12 @@ export function MixedQuiz({
         </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">מבחן מעורב</h1>
         <p className="mt-2 text-muted-foreground">
-          12 שאלות בהגרלה חדשה בכל ניסיון, משני השיעורים, כולל חישובים עם מספרים חדשים. הציון נשמר בנפרד.
+          12 שאלות בהגרלה חדשה: מושגים משני השיעורים, וחישובים עם מספרים חדשים. הציון נשמר בנפרד.
         </p>
       </header>
       <QuizRunner
         quizId={`${courseId}/mixed`}
-        practice={{ bankPerLesson: 4, generatedCount: 4 }}
+        practice={{ bankPerLesson: 3, generatedCount: 6 }}
         questions={questions}
         onComplete={(results) => {
           const groups = new Map<string, typeof results>();

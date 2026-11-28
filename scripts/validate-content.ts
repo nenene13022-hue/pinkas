@@ -43,7 +43,11 @@ for (const courseDir of courses) {
     );
     assert.ok(cards.length >= 15, `${lesson.id} cards: ${cards.length}`);
     assert.ok(questions.length >= 50, `${lesson.id} questions: ${questions.length}`);
-    assert.ok(questions.filter((question) => question.calc).length >= 4, `${lesson.id} needs numeric questions`);
+    assert.equal(
+      questions.filter((question) => question.calc).length,
+      0,
+      `${lesson.id} keeps fixed-number exercises out of the practice bank`,
+    );
     assert.ok(body.includes("$$"), `${lesson.id} has no formula`);
     for (const item of [...cards, ...formulas, ...questions]) {
       assert.ok(!ids.has(item.id), `duplicate id ${item.id}`);
