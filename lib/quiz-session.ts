@@ -1,3 +1,4 @@
+import type { ReportBoard } from "./reports.ts";
 import { shuffleWith, type Rng } from "./rng.ts";
 
 export type SeenInfo = {
@@ -15,6 +16,10 @@ export type SessionQuestion = {
   calc?: boolean;
   /** Booklet order: "all the others are wrong" stays last, so choices are never reshuffled. */
   fixedOrder?: boolean;
+  /** For each choice, the kind of mistake that leads to it (null for the answer). */
+  slips?: (string | null)[];
+  /** The three reports, step by step, for questions solved with them. */
+  reports?: ReportBoard;
   lessonId: string;
 };
 

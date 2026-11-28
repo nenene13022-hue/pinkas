@@ -13,6 +13,10 @@ import { markAnswered, parseSeen, SEEN_KEY } from "@/lib/quiz-history";
 import { mulberry32, randomSeed } from "@/lib/rng";
 import type { SessionQuestion } from "@/lib/quiz-session";
 import { buildExam, EXAM, examPassed } from "@/lib/study-plan";
+import { addAttempt, EXAM_HISTORY_KEY, parseHistory } from "@/lib/exam-history";
+import { recordSlip, slipFor, slipText } from "@/lib/slips";
+import { ReportBoard } from "@/components/study/report-board";
+import { ExamHistoryChart } from "@/components/progress/exam-history-chart";
 import { cn } from "@/lib/utils";
 
 const letters = ["א", "ב", "ג", "ד", "ה"];
@@ -149,6 +153,15 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
         const stamp = new Date(at).toISOString();
         for (const result of results) seen = markAnswered(seen, result.id, result.correct, stamp);
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
+        const end = Math.min(at, state.startedAt + EXAM.minutes * 60_000);
+        const history = addAttempt(parseHistory(localStorage.getItem(EXAM_HISTORY_KEY)), {
+          at: new Date(end).toISOString(),
+          correct,
+          total: results.length,
+          seconds: Math.round((end - state.startedAt) / 1000),
+        });
+        localStorage.setItem(EXAM_HISTORY_KEY, JSON.stringify(history));
+        state.deck.forEach((question, index) => recordSlip(slipFor(question, state.answers[index])));
       } catch {
         // History only orders future practice.
       }
@@ -199,6 +212,7 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
             להתחיל את המבחן
           </Button>
         </div>
+        <ExamHistoryChart />
         {record ? (
           <p className="text-sm text-muted-foreground">
             ניסיונות קודמים: {record.attempts}. הציון האחרון {record.lastScore}, השיא {record.bestScore}.
@@ -428,8 +442,16 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
                   התשובה שלך: {chosen === null ? "לא נענתה" : question.choices[chosen]}
                 </p>
               ) : null}
+              {!ok && chosen !== null && slipText(slipFor(question, chosen)) ? (
+                <p className="mt-1 text-sm">{slipText(slipFor(question, chosen))}</p>
+              ) : null}
               <p className="mt-1 text-sm text-success">התשובה הנכונה: {question.choices[question.answer]}</p>
               <Explanation text={question.explanation} className="mt-2 text-sm leading-relaxed" />
+              {question.reports ? (
+                <div className="mt-2">
+                  <ReportBoard board={question.reports} />
+                </div>
+              ) : null}
             </li>
           ))}
         </ol>

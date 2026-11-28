@@ -10,6 +10,8 @@ import { looksLikeFormula } from "@/lib/formula";
 import { markAnswered, markShown, parseSeen, SEEN_KEY, type SeenState } from "@/lib/quiz-history";
 import { buildPracticeSession } from "@/lib/quiz-practice";
 import { shuffleChoices, type SessionQuestion } from "@/lib/quiz-session";
+import { recordSlip, slipFor, slipText } from "@/lib/slips";
+import { ReportBoard } from "@/components/study/report-board";
 import { mulberry32, randomSeed, shuffleWith } from "@/lib/rng";
 import { cn } from "@/lib/utils";
 
@@ -235,6 +237,7 @@ function QuizAttempt({
     const nextSeen = markAnswered(seenRef.current ?? readSeen(), question.id, correct, new Date().toISOString());
     seenRef.current = nextSeen;
     writeSeen(nextSeen);
+    recordSlip(slipFor(question, choice));
     const result = { id: question.id, lessonId: question.lessonId, correct, selectedIndex: choice };
     resultsRef.current = [...resultsRef.current, result];
     setResults(resultsRef.current);
@@ -354,7 +357,15 @@ function QuizAttempt({
       {locked ? (
         <div ref={explainRef} className="animate-rise scroll-mb-28 rounded-3xl border bg-formula p-5" role="status">
           <p className="font-bold">{selected === correctChoice ? "נכון" : "לא הפעם"}</p>
+          {selected !== correctChoice && slipText(slipFor(question, selected)) ? (
+            <p className="mt-1 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{slipText(slipFor(question, selected))}</p>
+          ) : null}
           <Explanation text={question.explanation} className="mt-1 leading-relaxed" />
+          {question.reports ? (
+            <div className="mt-3">
+              <ReportBoard key={question.id + index} board={question.reports} />
+            </div>
+          ) : null}
           <Button type="button" className="mt-4 h-12 w-full text-base" onClick={next}>
             {index + 1 === total ? "לסיום" : "השאלה הבאה"}
           </Button>

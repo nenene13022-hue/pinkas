@@ -114,3 +114,22 @@ test("groupByLesson drops unknown keys and keeps only graded fields", () => {
     { lessonKey: "k/y", results: [{ id: "b", correct: false, selectedIndex: 2 }] },
   ]);
 });
+
+test("backup round-trips Hebrew and keeps only pinkas keys", async () => {
+  const { packBackup, unpackBackup } = await import("../lib/backup.ts");
+  const data = { "pinkas-progress-v1": '{"x":"שלום"}', "pinkas-exam-date-v1": "2027-01-15" };
+  assert.deepEqual(unpackBackup(packBackup(data)), data);
+  assert.deepEqual(unpackBackup(` ${packBackup({ ...data, other: "x" } as Record<string, string>)}\n`), data);
+  assert.throws(() => unpackBackup("hello"));
+  assert.throws(() => unpackBackup("PINKAS1:%%%"));
+});
+
+test("exam history keeps the last attempts and reports the trend", async () => {
+  const { addAttempt, parseHistory, trend } = await import("../lib/exam-history.ts");
+  let history = parseHistory(null);
+  for (const correct of [8, 9, 10, 14, 15, 16]) history = addAttempt(history, { at: "x", correct, total: 20, seconds: 60 });
+  assert.equal(history.length, 6);
+  assert.equal(trend(history), 30);
+  assert.equal(trend(history.slice(0, 3)), null);
+  assert.deepEqual(parseHistory("{bad"), []);
+});
