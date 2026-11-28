@@ -7,6 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { ProgressRing } from "@/components/study/progress-ring";
 import { looksLikeFormula } from "@/lib/formula";
+import { markAnswered, markShown, parseSeen, SEEN_KEY, type SeenState } from "@/lib/quiz-history";
+import { buildPracticeSession } from "@/lib/quiz-practice";
+import { shuffleChoices } from "@/lib/quiz-session";
+import { mulberry32, randomSeed, shuffleWith } from "@/lib/rng";
 import type { Question } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
@@ -62,27 +66,6 @@ type Result = {
   selectedIndex: number;
 };
 
-function shuffle<T>(items: T[]) {
-  const copy = [...items];
-  for (let index = copy.length - 1; index > 0; index -= 1) {
-    const swap = Math.floor(Math.random() * (index + 1));
-    [copy[index], copy[swap]] = [copy[swap], copy[index]];
-  }
-  return copy;
-}
-
-function buildDeck(items: PlayQuestion[], perLesson?: number) {
-  if (!perLesson) return shuffle(items);
-  const groups = new Map<string, PlayQuestion[]>();
-  for (const item of items) {
-    const group = groups.get(item.lessonId) ?? [];
-    group.push(item);
-    groups.set(item.lessonId, group);
-  }
-  const picked = [...groups.values()].flatMap((group) => shuffle(group).slice(0, perLesson));
-  return shuffle(picked);
-}
-
 function tone(score: number) {
   if (score === 100) return "נקי. אפשר להמשיך הלאה.";
   if (score >= 80) return "שליטה טובה. שווה עוד מבט על מה שפספסת.";
@@ -102,15 +85,36 @@ function subscribeToNothing() {
   return () => {};
 }
 
+export type PracticeDraw = {
+  bankPerLesson: number;
+  generatedCount: number;
+};
+
+function readSeen(): SeenState {
+  try {
+    return parseSeen(localStorage.getItem(SEEN_KEY));
+  } catch {
+    return parseSeen(null);
+  }
+}
+
+function writeSeen(state: SeenState) {
+  try {
+    localStorage.setItem(SEEN_KEY, JSON.stringify(state));
+  } catch {
+    // The session still runs if the browser refuses storage.
+  }
+}
+
 export function QuizRunner({
   quizId,
   questions,
-  perLesson,
+  practice,
   onComplete,
 }: {
   quizId: string;
   questions: PlayQuestion[];
-  perLesson?: number;
+  practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
 }) {
   const [round, setRound] = useState(0);
@@ -122,7 +126,7 @@ export function QuizRunner({
     <QuizAttempt
       key={`${quizId}:${round}`}
       questions={questions}
-      perLesson={perLesson}
+      practice={practice}
       onComplete={onComplete}
       onRetry={() => setRound((value) => value + 1)}
     />
@@ -131,16 +135,28 @@ export function QuizRunner({
 
 function QuizAttempt({
   questions,
-  perLesson,
+  practice,
   onComplete,
   onRetry,
 }: {
   questions: PlayQuestion[];
-  perLesson?: number;
+  practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
   onRetry: () => void;
 }) {
-  const deck = useMemo(() => buildDeck(questions, perLesson), [questions, perLesson]);
+  const seenRef = useRef<SeenState>(readSeen());
+  const deck = useMemo(() => {
+    const rng = mulberry32(randomSeed());
+    const bank = questions.map((question) => ({ ...question }));
+    if (!practice) return shuffleWith(bank, rng).map((question) => shuffleChoices(question, rng));
+    return buildPracticeSession({
+      bank,
+      seen: seenRef.current.items,
+      rng,
+      bankPerLesson: practice.bankPerLesson,
+      generatedCount: practice.generatedCount,
+    });
+  }, [questions, practice?.bankPerLesson, practice?.generatedCount]);
   const saved = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const explainRef = useRef<HTMLDivElement>(null);
@@ -148,25 +164,36 @@ function QuizAttempt({
   const [selected, setSelected] = useState<number | null>(null);
   const [results, setResults] = useState<Result[]>([]);
 
-  useEffect(() => {
-    if (selected === null) return;
-    explainRef.current?.scrollIntoView({ block: "end" });
-  }, [selected, index]);
-
   const total = deck.length;
   const question = deck[index];
   const finished = index >= total;
   const locked = selected !== null;
 
+  useEffect(() => {
+    if (!question) return;
+    const next = markShown(seenRef.current, question.id, new Date().toISOString());
+    seenRef.current = next;
+    writeSeen(next);
+  }, [question]);
+
+  useEffect(() => {
+    if (selected === null) return;
+    explainRef.current?.scrollIntoView({ block: "end" });
+  }, [selected, index]);
+
   function choose(choice: number) {
     if (!question || locked) return;
     setSelected(choice);
+    const correct = choice === question.answer;
+    const nextSeen = markAnswered(seenRef.current, question.id, correct, new Date().toISOString());
+    seenRef.current = nextSeen;
+    writeSeen(nextSeen);
     setResults((current) => [
       ...current,
       {
         id: question.id,
         lessonId: question.lessonId,
-        correct: choice === question.answer,
+        correct,
         selectedIndex: choice,
       },
     ]);

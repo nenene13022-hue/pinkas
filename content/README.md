@@ -16,7 +16,7 @@ The app reads `content/` at build time. You do not need to change application co
 | `lesson.json` | כותרת, סדר, שיעורי בית, תקציר קצר |
 | `summary.md` | הסיכום. נוסחאות בתוך `$$ ... $$` |
 | `flashcards.json` | מערך כרטיסיות, לפחות 15 |
-| `quiz.json` | מערך שאלות אמריקאיות, לפחות 15 |
+| `quiz.json` | מערך שאלות אמריקאיות, לפחות 50. התרגול בוחר מהן תת-קבוצה חדשה בכל פעם |
 
 `lesson.json`:
 

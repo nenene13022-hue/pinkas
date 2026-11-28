@@ -1,0 +1,49 @@
+import { shuffleWith, type Rng } from "./rng.ts";
+
+export type SeenInfo = {
+  at: string;
+  correct: boolean | null;
+};
+
+export type SessionQuestion = {
+  id: string;
+  topic: string;
+  prompt: string;
+  choices: string[];
+  answer: number;
+  explanation: string;
+  calc?: boolean;
+  lessonId: string;
+};
+
+export function shuffleChoices<T extends { choices: string[]; answer: number }>(question: T, rng: Rng): T {
+  const correct = question.choices[question.answer];
+  const choices = shuffleWith(question.choices, rng);
+  const answer = choices.indexOf(correct);
+  if (answer < 0) throw new Error(`missing correct choice for ${"id" in question ? String(question.id) : "question"}`);
+  return { ...question, choices, answer };
+}
+
+export function practiceOrder<T extends { id: string }>(
+  items: readonly T[],
+  seen: Record<string, SeenInfo>,
+  rng: Rng,
+): T[] {
+  const wrong: T[] = [];
+  const unseen: T[] = [];
+  const touched: T[] = [];
+  const known: T[] = [];
+  for (const item of shuffleWith(items, rng)) {
+    const record = seen[item.id];
+    if (!record) unseen.push(item);
+    else if (record.correct === false) wrong.push(item);
+    else if (record.correct === null) touched.push(item);
+    else known.push(item);
+  }
+  known.sort((a, b) => seen[a.id].at.localeCompare(seen[b.id].at));
+  return [...wrong, ...unseen, ...touched, ...known];
+}
+
+export function takePractice<T>(ordered: readonly T[], count: number, rng: Rng): T[] {
+  return shuffleWith(ordered.slice(0, Math.min(count, ordered.length)), rng);
+}
