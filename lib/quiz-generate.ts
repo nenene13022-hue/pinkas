@@ -156,7 +156,7 @@ type Built = { choices: string[]; answer: number; slips: (SlipId | null)[] };
  * last choice is "all the others are wrong", either as the answer (four false
  * statements) or as a fifth false choice. No two choices make the same claim.
  */
-function bookletChoices(rng: Rng, facts: Fact[], _per = 2): Built {
+function bookletChoices(rng: Rng, facts: Fact[]): Built {
   const usable = facts.filter((item) => item.wrong.length > 0);
   if (usable.length === 0) throw new Error("no fact can be made false");
   const size = facts.length >= 3 && rng() < 0.3 ? 3 : Math.min(2, facts.length);
@@ -280,7 +280,7 @@ function vaClosed(rng: Rng): SessionQuestion {
         prompt: `במשק קיימות שתי פירמות ואין במשק ממשלה. בשנה מסוימת הסתכמו מכירות פירמה א' ב־${money(salesA)} ש"ח, ${invA ? `מלאי הפירמה גדל ב־${money(invA)} ש"ח` : "בלי שינוי במלאי"}, והיא לא ביצעה רכישות. באותה שנה רכשה פירמה ב' מפירמה א' סחורה בשווי ${money(purchasesB)} ש"ח, ומכרה סחורה בשווי ${money(salesB)} ש"ח. מלאי פירמה ב' גדל ב־${money(invB)} ש"ח. ${ask(r)}`,
         explanation: `ערך מוסף = מכירות + גידול במלאי − רכישות. פירמה א': ${money(vaA)}. פירמה ב': ${money(salesB)} + ${par(invB)} − ${money(purchasesB)} = ${money(vaB)}. Y = ${money(y)}. I = סך הגידול במלאי = ${money(inv)}. C = סך המכירות פחות הרכישות = ${money(salesA + salesB)} − ${money(purchasesB)} = ${money(c)}. בדיקה: C + I = ${money(c + inv)} = Y.`,
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -319,7 +319,7 @@ function vaGovernment(id: string, lessonId: string, withFirmWages: boolean) {
           prompt: `במשק קיימות שתי פירמות וממשלה. בשנה מסוימת הסתכמו מכירות פירמה א' ב־${money(salesA)} ש"ח${invA ? ` ומלאי הפירמה גדל ב־${money(invA)} ש"ח` : ", בלי שינוי במלאי"}. לפירמה א' לא היו רכישות${withFirmWages ? `, והיא שילמה לעובדיה שכר של ${money(firmWages)} ש"ח` : ""}. פירמה ב' רכשה מפירמה א' סחורה בשווי ${money(purchasesB)} ש"ח, מכרה סחורה בשווי ${money(salesB)} ש"ח, ומלאי פירמה ב' גדל ב־${money(invB)} ש"ח. הממשלה שילמה לעובדיה משכורות בסך ${money(wages)} ש"ח ורכשה מהפירמות סחורות בשווי ${money(govPurchases)} ש"ח. ${ask(r)}`,
           explanation: `ערך מוסף א' = ${money(vaA)}. ערך מוסף ב' = ${money(salesB)} + ${par(invB)} − ${money(purchasesB)} = ${money(vaB)}. Y = סכום הערכים המוספים + שכר הממשלה = ${money(vaA)} + ${par(vaB)} + ${par(wages)} = ${money(y)}. רכישות הממשלה לא נכנסות ל-Y.${withFirmWages ? " שכר הפירמה כבר בתוך הערך המוסף, ולכן מתעלמים ממנו." : ""} G = ${money(wages)} + ${par(govPurchases)} = ${money(g)}. I = ${money(inv)}. C = ${money(sales)} − ${money(purchasesB)} − ${money(govPurchases)} = ${money(c)}. בדיקה: C + G + I = ${money(c + g + inv)} = Y.`,
         },
-        bookletChoices(r, facts, 3),
+        bookletChoices(r, facts),
       );
     });
 }
@@ -364,7 +364,7 @@ function reportsFromTaxes(rng: Rng): SessionQuestion {
           ["C", `במקורות ושימושים: C = ${money(y)} + ${par(surplus)} − ${money(g)} − ${money(inv)} = ${money(c)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -417,7 +417,7 @@ function reportsFromNationalSaving(rng: Rng): SessionQuestion {
           ["Y", `במקורות ושימושים: Y = C + G + I − (IM − EX) = ${money(y)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -464,7 +464,7 @@ function reportsFromDisposable(rng: Rng): SessionQuestion {
           ["Y", `במקורות ושימושים: Y = C + G + I − (IM − EX) = ${money(y)}. בדיקה: YD + TN = ${money(yd + tn)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -530,7 +530,7 @@ function nationalIncome(rng: Rng): SessionQuestion {
           ["I", `ביצירת הון: I = ${money(sp)} + ${par(sb)} + ${par(sg)} + ${par(surplus)} = ${money(inv)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -559,7 +559,7 @@ function grossNet(rng: Rng): SessionQuestion {
         prompt: `במשק סגור התוצר הלאומי הגולמי הוא ${money(yGross)}, ההשקעה הגולמית במשק ${money(iGross)}, והצריכה הציבורית ${money(g)}. הפחת במשק הוא ${money(depreciation)}. ${ask(r)}`,
         explanation: `ההבדל בין גולמי לנקי הוא הפחת, והוא חל רק על Y ועל I, אותו פחת. Y נקי = ${money(yGross)} − ${money(depreciation)} = ${money(yNet)}. I נקי = ${money(iGross)} − ${money(depreciation)} = ${money(iNet)}. C = Y − G − I = ${money(c)} בשתי השפות, ו-G לא משתנה. בדיקה בנקי: C + G + I = ${money(c + g + iNet)}.`,
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -600,7 +600,7 @@ function netTaxes(rng: Rng): SessionQuestion {
         ])}. ${DEFAULTS} ${ask(r)}`,
         explanation: `TDn = ${money(td)} − ${money(tr)} = ${money(tdn)}. TIn = ${money(ti)} − ${money(subsidies)} = ${money(tin)}. TN = ${money(tn)}. G = TN + BD, ולכן SG = ${money(sg)} (${budgetText(sg)}). YD = Y − TN − SB = ${money(yd)}.`,
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -647,7 +647,7 @@ function sourcesAndUses(rng: Rng): SessionQuestion {
           ["SP", `ביצירת הון: SP = I + EX − SG − IM = ${money(sp)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -699,7 +699,7 @@ function household(rng: Rng): SessionQuestion {
         prompt: `להלן מספר נתונים כפי שנמסרו על ידי משפחת ${family(r)} עבור שנת ${year(r)}: ${[...income, ...spending].join(", ")}. על פי נתונים אלו בלבד, ${pick(["איזו מהטענות הבאות נכונה?", "איזה מההיגדים הבאים הוא הנכון ביותר?"], r)}`,
         explanation: `YD = ${rentIn ? "שכר + הון + קצבאות + שכירות שהתקבלה" : "שכר + הון + קצבאות"} = ${money(yd)}${capital < 0 ? " (הפסד הון מורידים)" : ""}. C כולל רק שימוש סופי: מזון וביגוד, ריבית ששולמה${rentOut ? " ושכר דירה ששולם" : ""} = ${money(c)}. קרן המשכנתה, מניות${used ? " ומוצר משומש" : ""} לא נכנסים ל-C. SP = YD − C = ${money(sp)}.`,
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -733,7 +733,7 @@ function twoLevels(rng: Rng): SessionQuestion {
         prompt: `כאשר ההכנסה הפנויה של משפחה הייתה ${money(yd1)} ש"ח, הצריכה הפרטית שלה עמדה על ${money(c1)} ש"ח. כאשר ההכנסה הפנויה עלתה ל־${money(yd1 + delta)} ש"ח, הצריכה עלתה ל־${money(c1 + dc)} ש"ח. ${ask(r)}`,
         explanation: `APC = C / Yd = ${money(c1)} / ${money(yd1)} = ${dec(apc1 / 100)}, ו-APS = ${dec(aps1)} (החיסכון ${money(sp1)}). ΔYd = ${money(delta)}, ΔC = ${money(dc)}, ΔSp = ${money(ds)}. MPC = ${dec(mpc)} ו-MPS = ${dec(mps)}. כשההכנסה הפנויה עולה, C, Sp ו-APS עולים, ורק APC יורד.`,
       },
-      bookletChoices(r, facts, 2),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -765,7 +765,7 @@ function mpcAtLevel(rng: Rng): SessionQuestion {
         prompt: `לגבי משפחה ידוע כי הנטייה השולית שלה לצרוך היא ${dec(mpc)}. ברמת הכנסה פנויה של ${money(yd)} ש"ח הצריכה הפרטית שלה היא ${money(c)} ש"ח. ${ask(r)}`,
         explanation: `Sp = ${money(yd)} − ${money(c)} = ${money(sp)}. APC = ${money(c)} / ${money(yd)} = ${dec(apc / 100)}, APS = ${dec(aps)}. MPS = 1 − ${dec(mpc)} = ${dec(mps)}. תוספת של ${money(step)}: ΔC = ${dec(mpc)} × ${money(step)} = ${money(dc)}, ו-ΔSp = ${money(step - dc)}. הנטייה הממוצעת נוגעת לרמת ההכנסה, השולית לתוספת.`,
       },
-      bookletChoices(r, facts, 2),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -796,7 +796,7 @@ function linearAt(rng: Rng): SessionQuestion {
         prompt: `פונקציית הצריכה של משפחה היא C = ${money(a)} + ${dec(b)}Yd. ההכנסה הפנויה של המשפחה היא ${money(yd)} ש"ח. ${ask(r)}`,
         explanation: `${money(a)} הוא הצריכה בהכנסה 0, ו-${dec(b)} הוא השיפוע, כלומר MPC, ולכן MPS = ${dec(mps)}. C = ${money(a)} + ${dec(b)} × ${money(yd)} = ${money(c)}. Sp = ${money(sp)}. APC = ${dec(apc)}, APS = ${dec(aps)}.`,
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -826,7 +826,7 @@ function linearTable(rng: Rng): SessionQuestion {
         prompt: `פונקציית הצריכה של משפחה ליניארית. בהכנסה פנויה של ${money(yd1)} ש"ח הצריכה היא ${money(at(yd1))} ש"ח, ובהכנסה פנויה של ${money(yd2)} ש"ח הצריכה היא ${money(at(yd2))} ש"ח. ${ask(r)}`,
         explanation: `MPC = ΔC / ΔYd = ${money(at(yd2) - at(yd1))} / ${money(yd2 - yd1)} = ${dec(b)}. החיתוך: ${money(at(yd1))} − ${dec(b)} × ${money(yd1)} = ${money(a)}, כלומר C = ${money(a)} + ${dec(b)}Yd. ב-${money(yd3)}: C = ${money(at(yd3))}. החיסכון 0 כש-Yd = C: Yd = ${money(a)} / ${dec(1 - b)} = ${money(breakEven)}.`,
       },
-      bookletChoices(r, facts, 2),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -878,7 +878,7 @@ function reviewReports(rng: Rng): SessionQuestion {
           ["Y", `Y = YD + TN + SB = ${money(y)}. בדיקה במקורות ושימושים: C + G + I − (IM − EX) = ${money(c + g + inv - surplus)}.`],
         ]),
       },
-      bookletChoices(r, facts, 3),
+      bookletChoices(r, facts),
     );
   });
 }
@@ -910,7 +910,7 @@ function incomeFall(rng: Rng): SessionQuestion {
         prompt: `ההכנסה הפנויה של משפחה ירדה מ־${money(yd1)} ש"ח ל־${money(yd2)} ש"ח, והצריכה הפרטית שלה ירדה מ־${money(c1)} ש"ח ל־${money(c2)} ש"ח. ${ask(r)}`,
         explanation: `ΔYd = −${money(delta)}, ΔC = −${money(dc)}, ΔSp = −${money(ds)}. MPC = ${dec(mpc)}, כי מינוס חלקי מינוס הוא פלוס. כשההכנסה הפנויה יורדת החצים מתהפכים: C, Sp ו-APS יורדים, ו-APC עולה (מ-${dec(c1 / yd1)} ל-${dec(c2 / yd2)}).`,
       },
-      bookletChoices(r, facts, 2),
+      bookletChoices(r, facts),
     );
   });
 }

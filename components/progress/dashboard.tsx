@@ -1,5 +1,9 @@
 "use client";
 
+import { BackupCard } from "@/components/progress/backup-card";
+import { ExamHistoryChart } from "@/components/progress/exam-history-chart";
+import { SlipsCard } from "@/components/progress/slips-card";
+
 import { AppLink } from "@/lib/hash-router";
 import { useState } from "react";
 import { CalendarDays, Sparkles, Trash2 } from "lucide-react";
@@ -130,6 +134,15 @@ export function Dashboard({
           </ul>
         )}
       </section>
+
+      <section className="space-y-3">
+        <h2 className="text-lg font-bold">סימולציות מבחן</h2>
+        <ExamHistoryChart empty="עוד לא נעשתה סימולציית מבחן. אחרי הראשונה יופיע כאן גרף הציונים." />
+      </section>
+
+      <SlipsCard />
+
+      <BackupCard />
 
       <div className="pt-2">
         {confirming ? (
