@@ -1,11 +1,14 @@
+import { threeReports, type ReportBoard } from "./reports.ts";
 import { mulberry32, pick, shuffleWith, type Rng } from "./rng.ts";
+import type { SlipId } from "./slips.ts";
 import type { SessionQuestion } from "./quiz-session.ts";
 
 /**
  * Every practice and exam question is drawn here, in the booklet's style:
  * a block of data, then five statements, exactly one of them true. A false
- * statement differs from a true one in exactly one figure or one word, the
- * kind of slip the exam is built to catch. Numbers are new on every draw.
+ * statement differs from a true one in exactly one figure or one word, and
+ * each such slip is tagged (lib/slips.ts) so a wrong answer can say what went
+ * wrong. Numbers are new on every draw.
  */
 
 /* ---------- formatting ---------- */
@@ -50,26 +53,33 @@ function attempt<T>(rng: Rng, make: (rng: Rng) => T | null): T {
 
 export const NONE = "כל התשובות האחרות שגויות";
 
-type Fact = { right: string; wrong: string[] };
+type Wrong = { text: string; slip: SlipId };
+type Fact = { right: string; wrong: Wrong[] };
+/** A wrong figure, and the slip that produces it. */
+type W = [number, SlipId];
 
-function uniq<T>(items: T[]) {
-  return [...new Set(items)];
+function uniqueWrongs(right: string, items: Wrong[]) {
+  const seen = new Set<string>([right]);
+  return items.filter((item) => (seen.has(item.text) ? false : (seen.add(item.text), true)));
 }
 
-/** A labelled figure, with the wrong figures a typical slip would give. */
-function fact(label: string, value: number, wrongs: number[], format = money, positive = false): Fact {
+/** A labelled figure, with the wrong figures typical slips would give. */
+function fact(label: string, value: number, wrongs: W[], format = money, positive = false): Fact {
   const say = (item: number) => (label.endsWith("ב") ? `${label}־${format(item)}` : `${label} ${format(item)}`);
   const right = say(value);
-  const wrong = uniq(
-    wrongs
-      .filter((item) => Number.isFinite(item) && item !== value && (!positive || item > 0))
-      .map(say),
-  ).filter((text) => text !== right);
-  return { right, wrong };
+  return {
+    right,
+    wrong: uniqueWrongs(
+      right,
+      wrongs
+        .filter(([item]) => Number.isFinite(item) && item !== value && (!positive || item > 0))
+        .map(([item, slip]) => ({ text: say(item), slip })),
+    ),
+  };
 }
 
-function words(right: string, wrong: string[]): Fact {
-  return { right, wrong: uniq(wrong).filter((text) => text !== right) };
+function words(right: string, wrong: [string, SlipId][]): Fact {
+  return { right, wrong: uniqueWrongs(right, wrong.map(([text, slip]) => ({ text, slip }))) };
 }
 
 export function budgetText(sg: number) {
@@ -78,8 +88,11 @@ export function budgetText(sg: number) {
   return "תקציב הממשלה מאוזן";
 }
 
-function budget(sg: number, wrongs: number[]): Fact {
-  return words(budgetText(sg), [-sg, ...wrongs].filter((item) => item !== sg).map(budgetText));
+function budget(sg: number, wrongs: W[]): Fact {
+  return words(budgetText(sg), [
+    [budgetText(-sg), "budget-sign"],
+    ...wrongs.filter(([item]) => item !== sg).map(([item, slip]): [string, SlipId] => [budgetText(item), slip]),
+  ]);
 }
 
 export function tradeText(surplus: number) {
@@ -88,9 +101,12 @@ export function tradeText(surplus: number) {
   return "היבוא שווה ליצוא";
 }
 
-function trade(surplus: number, wrongs: number[]): Fact {
-  const flipped = surplus > 0 ? `עודף היצוא ${money(surplus)}` : surplus < 0 ? `עודף היבוא ${money(-surplus)}` : "";
-  return words(tradeText(surplus), [flipped, ...wrongs.filter((item) => item !== surplus).map(tradeText)].filter(Boolean));
+function trade(surplus: number, wrongs: W[]): Fact {
+  const flipped = surplus > 0 ? `עודף היצוא ${money(surplus)}` : `עודף היבוא ${money(-surplus)}`;
+  return words(tradeText(surplus), [
+    [flipped, "surplus-sign"],
+    ...wrongs.filter(([item]) => item !== surplus && item !== 0).map(([item, slip]): [string, SlipId] => [tradeText(item), slip]),
+  ]);
 }
 
 function joinParts(parts: string[]) {
@@ -98,24 +114,27 @@ function joinParts(parts: string[]) {
   return `${parts.slice(0, -1).join(", ")} ו${parts[parts.length - 1]}`;
 }
 
-type Option = { text: string; key: string };
+type Option = { text: string; key: string; slip: SlipId | null };
 
 function sentence(rng: Rng, facts: Fact[], per: number, bad?: Fact): Option {
   const others = shuffleWith(
     facts.filter((item) => item !== bad),
     rng,
   ).slice(0, bad ? per - 1 : per);
-  const parts = (bad ? [...others, bad] : others).map((item) => (item === bad ? pick(item.wrong, rng) : item.right));
+  const wrong = bad ? pick(bad.wrong, rng) : null;
+  const parts = [...others.map((item) => item.right), ...(wrong ? [wrong.text] : [])];
   // Two choices with the same parts in another order are the same claim.
-  return { text: `${joinParts(shuffleWith(parts, rng))}.`, key: [...parts].sort().join("|") };
+  return { text: `${joinParts(shuffleWith(parts, rng))}.`, key: [...parts].sort().join("|"), slip: wrong?.slip ?? null };
 }
+
+type Built = { choices: string[]; answer: number; slips: (SlipId | null)[] };
 
 /**
  * Five booklet choices. Usually one true statement among five; sometimes the
  * last choice is "all the others are wrong", either as the answer (four false
  * statements) or as a fifth false choice. No two choices make the same claim.
  */
-function bookletChoices(rng: Rng, facts: Fact[], per = 3) {
+function bookletChoices(rng: Rng, facts: Fact[], per = 3): Built {
   const usable = facts.filter((item) => item.wrong.length > 0);
   if (usable.length === 0) throw new Error("no fact can be made false");
   const size = Math.min(per, facts.length);
@@ -124,32 +143,40 @@ function bookletChoices(rng: Rng, facts: Fact[], per = 3) {
   const truth = sentence(rng, facts, size);
   const need = mode === "none-wrong" ? 3 : 4;
   const keys = new Set([truth.key]);
-  const falses: string[] = [];
+  const falses: Option[] = [];
   for (let index = 0; index < 600 && falses.length < need; index += 1) {
     const option = sentence(rng, facts, size, pick(usable, rng));
     if (keys.has(option.key)) continue;
     keys.add(option.key);
-    falses.push(option.text);
+    falses.push(option);
   }
   if (falses.length < need) throw new Error("not enough distinct false statements");
-  if (mode === "none-correct") return { choices: [...falses, NONE], answer: 4 };
-  const body = shuffleWith([truth.text, ...falses], rng);
-  const choices = mode === "none-wrong" ? [...body, NONE] : body;
-  return { choices, answer: choices.indexOf(truth.text) };
+  if (mode === "none-correct") {
+    return { choices: [...falses.map((item) => item.text), NONE], answer: 4, slips: [...falses.map((item) => item.slip), null] };
+  }
+  const body = shuffleWith([truth, ...falses], rng);
+  const options = mode === "none-wrong" ? [...body, { text: NONE, key: NONE, slip: "missed-true" as SlipId }] : body;
+  return {
+    choices: options.map((item) => item.text),
+    answer: options.indexOf(truth),
+    slips: options.map((item) => (item === truth ? null : item.slip)),
+  };
 }
 
 /** Five single statements, one true. */
-function singleChoices(rng: Rng, right: string, wrong: string[]) {
-  const pool = uniq(wrong).filter((item) => item !== right);
+function singleChoices(rng: Rng, right: string, wrong: [string, SlipId][]): Built {
+  const pool = uniqueWrongs(right, wrong.map(([text, slip]) => ({ text, slip })));
   if (pool.length < 4) throw new Error(`need four wrong statements for: ${right}`);
-  const choices = shuffleWith([right, ...shuffleWith(pool, rng).slice(0, 4)], rng);
-  return { choices, answer: choices.indexOf(right) };
+  const options = shuffleWith([{ text: right, slip: null as SlipId | null }, ...shuffleWith(pool, rng).slice(0, 4)], rng);
+  return {
+    choices: options.map((item) => item.text),
+    answer: options.findIndex((item) => item.text === right),
+    slips: options.map((item) => item.slip),
+  };
 }
 
-type Built = { choices: string[]; answer: number };
-
 function question(
-  base: { id: string; lessonId: string; topic: string; prompt: string; explanation: string },
+  base: { id: string; lessonId: string; topic: string; prompt: string; explanation: string; reports?: ReportBoard },
   built: Built,
 ): SessionQuestion {
   return { ...base, ...built, calc: true, fixedOrder: true };
@@ -185,9 +212,9 @@ function vaClosed(rng: Rng): SessionQuestion {
     const inv = invA + invB;
     const c = salesA + salesB - purchasesB;
     const facts = [
-      fact("ההשקעה הנקייה במשק", inv, [purchasesB, invB === inv ? inv + purchasesB : invB, inv + 500], money, true),
-      fact("הצריכה הפרטית", c, [salesA + salesB, c - invB, c + purchasesB], money, true),
-      fact("התוצר הלאומי", y, [salesA + salesB + inv, y + purchasesB, salesA + salesB], money, true),
+      fact("ההשקעה הנקייה במשק", inv, [[purchasesB, "purchases-as-i"], [invB === inv ? inv + purchasesB : invB, invB === inv ? "purchases-as-i" : "inventory-all"], [inv + 500, "calc"]], money, true),
+      fact("הצריכה הפרטית", c, [[salesA + salesB, "forgot-purchases"], [c - invB, "calc"], [c + purchasesB, "forgot-purchases"]], money, true),
+      fact("התוצר הלאומי", y, [[salesA + salesB + inv, "forgot-purchases"], [y + purchasesB, "forgot-purchases"], [salesA + salesB, "forgot-inventory"]], money, true),
     ];
     return question(
       {
@@ -223,10 +250,10 @@ function vaGovernment(id: string, lessonId: string, withFirmWages: boolean) {
       const g = wages + govPurchases;
       const inv = invA + invB;
       const facts = [
-        fact("התוצר הלאומי הנקי", y, [y + govPurchases, y - wages, withFirmWages ? y + firmWages : y - govPurchases], money, true),
-        fact("הצריכה הציבורית", g, [govPurchases, wages, g + purchasesB], money, true),
-        fact("הצריכה הפרטית", c, [c + govPurchases, sales, c - invB], money, true),
-        fact("ההשקעה הנקייה במשק", inv, [invB === inv ? inv + 500 : invB, inv + purchasesB], money, true),
+        fact("התוצר הלאומי הנקי", y, [[y + govPurchases, "gov-purchases-in-y"], [y - wages, "forgot-gov-wages"], withFirmWages ? [y + firmWages, "firm-wages"] : [y - govPurchases, "calc"]], money, true),
+        fact("הצריכה הציבורית", g, [[govPurchases, "g-parts"], [wages, "g-parts"], [g + purchasesB, "calc"]], money, true),
+        fact("הצריכה הפרטית", c, [[c + govPurchases, "c-gov-purchases"], [sales, "forgot-purchases"], [c - invB, "calc"]], money, true),
+        fact("ההשקעה הנקייה במשק", inv, [[invB === inv ? inv + 500 : invB, invB === inv ? "calc" : "inventory-all"], [inv + purchasesB, "purchases-as-i"]], money, true),
       ];
       return question(
         {
@@ -258,12 +285,12 @@ function reportsFromTaxes(rng: Rng): SessionQuestion {
     const national = sp + sg;
     if (inv <= 0 || c <= 0 || sg === 0 || yd !== c + sp) return null;
     const facts = [
-      fact("המסים נטו", tn, [td, td + tr], money, true),
-      budget(sg, [g - td, tn]),
-      fact("ההשקעה הנקייה במשק", inv, [national, sp + surplus, inv - surplus * 2], money, true),
-      fact("הצריכה הפרטית", c, [y - g - inv, c + surplus, c + sp], money, true),
-      fact("ההכנסה הפנויה", yd, [y, y - td, yd + tr], money, true),
-      fact("ההשקעה הנקייה של המשק", national, [inv, sp, national + surplus]),
+      fact("המסים נטו", tn, [[td, "tn-transfers"], [td + tr, "tn-transfers"]], money, true),
+      budget(sg, [[g - td, "tn-transfers"], [tn, "budget-calc"]]),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], [sp + surplus, "calc"], [inv - surplus * 2, "surplus-in-i"]], money, true),
+      fact("הצריכה הפרטית", c, [[y - g - inv, "y-from-uses"], [c + surplus, "c-from-uses"], [c + sp, "c-from-uses"]], money, true),
+      fact("ההכנסה הפנויה", yd, [[y, "yd-formula"], [y - td, "tn-transfers"], [yd + tr, "tn-transfers"]], money, true),
+      fact("ההשקעה הנקייה של המשק", national, [[inv, "in-vs-of"], [sp, "calc"], [national + surplus, "in-vs-of"]]),
     ];
     const [tradeLabel, tradeValue] = tradeData(surplus);
     return question(
@@ -273,6 +300,13 @@ function reportsFromTaxes(rng: Rng): SessionQuestion {
         topic: "שלושת הדוחות",
         prompt: `להלן נתונים מתוך מערכת החשבונאות הלאומית של משק פתוח: תוצר לאומי – ${money(y)}, חיסכון אישי – ${money(sp)}, צריכה ציבורית – ${money(g)}, ${tradeLabel} – ${money(tradeValue)}, מסים ישירים (מס הכנסה ומס חברות) – ${money(td)}, תשלומי העברה (קצבאות וכו') – ${money(tr)}. ${DEFAULTS} ${ASK}`,
         explanation: `TN = ${money(td)} − ${money(tr)} = ${money(tn)}. מתחילים בתקציב, שבו נעלם אחד: G = TN + BD, ולכן BD = ${money(-sg)} ו-SG = ${money(sg)} (${budgetText(sg)}). יצירת הון: I = SP + SB + SG + (IM − EX) = ${money(sp)} + 0 + ${par(sg)} + ${par(surplus)} = ${money(inv)}. מקורות ושימושים: C = Y + (IM − EX) − G − I = ${money(c)}. YD = Y − TN = ${money(yd)}, וגם C + SP = ${money(c + sp)}. ההשקעה הנקייה של המשק = SP + SB + SG = ${money(national)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus }, [
+          ["TN", `מסים נטו = מסים ישירים − תשלומי העברה = ${money(td)} − ${money(tr)} = ${money(tn)}.`],
+          ["BD", `בתקציב נשאר נעלם אחד: BD = G − TN = ${money(g)} − ${money(tn)} = ${money(-sg)}.`],
+          ["SG", `SG = −BD = ${money(sg)}.`],
+          ["I", `ביצירת הון: I = ${money(sp)} + 0 + ${par(sg)} + ${par(surplus)} = ${money(inv)}.`],
+          ["C", `במקורות ושימושים: C = ${money(y)} + ${par(surplus)} − ${money(g)} − ${money(inv)} = ${money(c)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -296,12 +330,12 @@ function reportsFromNationalSaving(rng: Rng): SessionQuestion {
     const yd = c + sp;
     if (tn <= 0 || g <= 0 || inv <= 0 || y - tn !== yd || sg === 0) return null;
     const facts = [
-      fact("ההשקעה הנקייה במשק", inv, [national, national - surplus], money, true),
-      fact("התוצר הלאומי", y, [c + g + inv, y + surplus * 2, y - tn], money, true),
-      fact("המסים נטו", tn, [incomeTax + corpTax, incomeTax - tr], money, true),
-      fact("הצריכה הציבורית", g, [tn, tn + sg * 2], money, true),
-      fact("ההכנסה הפנויה", yd, [y, c, yd - sp + national], money, true),
-      budget(sg, [sp, national]),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], [national - surplus, "surplus-in-i"]], money, true),
+      fact("התוצר הלאומי", y, [[c + g + inv, "y-from-uses"], [y + surplus * 2, "y-from-uses"], [y - tn, "yd-formula"]], money, true),
+      fact("המסים נטו", tn, [[incomeTax + corpTax, "tn-transfers"], [incomeTax - tr, "tn-corp"]], money, true),
+      fact("הצריכה הציבורית", g, [[tn, "budget-calc"], [tn + sg * 2, "budget-sign"]], money, true),
+      fact("ההכנסה הפנויה", yd, [[y, "yd-formula"], [c, "yd-formula"], [yd - sp + national, "in-vs-of"]], money, true),
+      budget(sg, [[sp, "in-vs-of"], [national, "in-vs-of"]]),
     ];
     return question(
       {
@@ -318,6 +352,14 @@ function reportsFromNationalSaving(rng: Rng): SessionQuestion {
           ["דמי אבטלה וקצבאות", tr],
         ])}. ${DEFAULTS} ${ASK}`,
         explanation: `TN = ${money(incomeTax)} + ${par(corpTax)} − ${money(tr)} = ${money(tn)}. ההשקעה הנקייה של המשק היא SP + SB + SG, ולכן SG = ${money(national)} − ${money(sp)} = ${money(sg)} (${budgetText(sg)}). G = TN + BD = ${money(g)}. I = ${money(national)} + ${par(surplus)} = ${money(inv)}. Y = C + G + I − (IM − EX) = ${money(y)}. YD = C + SP = ${money(yd)}, וגם Y − TN = ${money(y - tn)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus }, [
+          ["TN", `מסים נטו = ${money(incomeTax)} + ${par(corpTax)} − ${money(tr)} = ${money(tn)}.`],
+          ["SG", `ההשקעה של המשק = SP + SB + SG, ולכן SG = ${money(national)} − ${money(sp)} = ${money(sg)}.`],
+          ["BD", `BD = −SG = ${money(-sg)}.`],
+          ["G", `בתקציב: G = TN + BD = ${money(g)}.`],
+          ["I", `ביצירת הון: I = ${money(national)} + ${par(surplus)} = ${money(inv)}.`],
+          ["Y", `במקורות ושימושים: Y = C + G + I − (IM − EX) = ${money(y)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -338,11 +380,11 @@ function reportsFromDisposable(rng: Rng): SessionQuestion {
     const y = yd + tn;
     if (c <= 0 || tn <= 0 || inv <= 0 || sg === 0 || c + g + inv - surplus !== y) return null;
     const facts = [
-      fact("המסים נטו", tn, [g - sg, g], money, true),
-      fact("הצריכה הפרטית", c, [yd, yd + sp], money, true),
-      fact("ההשקעה הנקייה במשק", inv, [national, national - surplus], money, true),
-      fact("התוצר הלאומי", y, [c + g + inv, yd, y + surplus], money, true),
-      budget(sg, [sp, national]),
+      fact("המסים נטו", tn, [[g - sg, "budget-sign"], [g, "budget-calc"]], money, true),
+      fact("הצריכה הפרטית", c, [[yd, "yd-formula"], [yd + sp, "yd-formula"]], money, true),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], [national - surplus, "surplus-in-i"]], money, true),
+      fact("התוצר הלאומי", y, [[c + g + inv, "y-from-uses"], [yd, "yd-formula"], [y + surplus, "y-from-uses"]], money, true),
+      budget(sg, [[sp, "in-vs-of"], [national, "in-vs-of"]]),
     ];
     return question(
       {
@@ -357,6 +399,14 @@ function reportsFromDisposable(rng: Rng): SessionQuestion {
           ["הכנסה פנויה", yd],
         ])}. ${DEFAULTS} ${ASK}`,
         explanation: `C = YD − SP = ${money(yd)} − ${money(sp)} = ${money(c)}. SG = ${money(national)} − ${money(sp)} = ${money(sg)} (${budgetText(sg)}). TN = G + SG = ${money(tn)}. I = ${money(national)} + ${par(surplus)} = ${money(inv)}. Y = YD + TN = ${money(y)}, וגם C + G + I − (IM − EX) = ${money(c + g + inv - surplus)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus }, [
+          ["C", `C = YD − SP = ${money(yd)} − ${money(sp)} = ${money(c)}.`],
+          ["SG", `ההשקעה של המשק = SP + SB + SG, ולכן SG = ${money(national)} − ${money(sp)} = ${money(sg)}.`],
+          ["BD", `BD = −SG = ${money(-sg)}.`],
+          ["TN", `בתקציב: TN = G − BD = ${money(tn)}.`],
+          ["I", `ביצירת הון: I = ${money(national)} + ${par(surplus)} = ${money(inv)}.`],
+          ["Y", `במקורות ושימושים: Y = C + G + I − (IM − EX) = ${money(y)}. בדיקה: YD + TN = ${money(yd + tn)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -386,13 +436,13 @@ function nationalIncome(rng: Rng): SessionQuestion {
     if (tn <= 0 || sp <= 0 || inv <= 0 || sg === 0 || c + g + inv - surplus !== y) return null;
     const label = pick(["התוצר הלאומי", "ההכנסה הלאומית"], r);
     const facts = [
-      fact(label, y, [y - corpTax, y - sb, y + tr], money, true),
-      fact("המסים נטו", tn, [incomeTax - tr, incomeTax + corpTax], money, true),
-      fact("ההכנסה הפנויה", yd, [y - tn, y - sb, yd + corpTax], money, true),
-      fact("החיסכון האישי", sp, [sp + sb, yd - c - sb], money, true),
-      fact("ההשקעה הנקייה במשק", inv, [national, inv + sb], money, true),
-      fact("ההשקעה הנקייה של המשק", national, [inv, national - sb]),
-      budget(sg, [tn, -g]),
+      fact(label, y, [[y - corpTax, "income-items"], [y - sb, "income-items"], [y + tr, "income-items"]], money, true),
+      fact("המסים נטו", tn, [[incomeTax - tr, "tn-corp"], [incomeTax + corpTax, "tn-transfers"]], money, true),
+      fact("ההכנסה הפנויה", yd, [[y - tn, "sb-in-yd"], [y - sb, "yd-formula"], [yd + corpTax, "tn-corp"]], money, true),
+      fact("החיסכון האישי", sp, [[sp + sb, "sb-in-yd"], [yd - c - sb, "sb-in-yd"]], money, true),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], [inv + sb, "calc"]], money, true),
+      fact("ההשקעה הנקייה של המשק", national, [[inv, "in-vs-of"], [national - sb, "in-vs-of"]]),
+      budget(sg, [[tn, "budget-calc"], [-g, "budget-calc"]]),
     ];
     const [tradeLabel, tradeValue] = tradeData(surplus);
     return question(
@@ -414,6 +464,15 @@ function nationalIncome(rng: Rng): SessionQuestion {
           [tradeLabel, tradeValue],
         ])}. במשק זה אין פחת ולא קיימים מסים עקיפים וסובסידיות. ${ASK}`,
         explanation: `הכנסה לאומית = שכר + רנטות + ריבית + רווחים שלא חולקו + דיבידנד + מס חברות = ${money(y)} = Y. TN = ${money(incomeTax)} + ${par(corpTax)} − ${money(tr)} = ${money(tn)}. SB = ${money(sb)}. YD = Y − TN − SB = ${money(yd)}. SP = YD − C = ${money(sp)}. SG = TN − G = ${money(sg)} (${budgetText(sg)}). ההשקעה הנקייה של המשק = ${money(sp)} + ${par(sb)} + ${par(sg)} = ${money(national)}. I = ${money(national)} + ${par(surplus)} = ${money(inv)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb, sg, tn, surplus }, [
+          ["Y", `הכנסה לאומית = ${money(wages)} + ${par(rents)} + ${par(interest)} + ${par(sb)} + ${par(dividends)} + ${par(corpTax)} = ${money(y)} = Y.`],
+          ["SB", `רווחים שלא חולקו הם SB = ${money(sb)}.`],
+          ["TN", `מסים נטו = ${money(incomeTax)} + ${par(corpTax)} − ${money(tr)} = ${money(tn)}.`],
+          ["BD", `בתקציב: BD = G − TN = ${money(-sg)}.`],
+          ["SG", `SG = −BD = ${money(sg)}.`],
+          ["SP", `YD = Y − TN − SB = ${money(yd)}, ולכן SP = YD − C = ${money(sp)}.`],
+          ["I", `ביצירת הון: I = ${money(sp)} + ${par(sb)} + ${par(sg)} + ${par(surplus)} = ${money(inv)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -457,6 +516,9 @@ function signs(rng: Rng): SessionQuestion {
     ? [...falses.slice(0, 4), NONE]
     : [...shuffleWith([pick(truths, rng), ...falses.slice(0, 3)], rng), NONE];
   const answer = noneCorrect ? 4 : choices.findIndex((choice) => truths.includes(choice));
+  const slips = choices.map((choice, index): SlipId | null =>
+    index === answer ? null : choice === NONE ? "missed-true" : "necessarily",
+  );
   const sum = s < 0 ? "שלילי" : "חיובי";
   return question(
     {
@@ -466,7 +528,7 @@ function signs(rng: Rng): SessionQuestion {
       prompt: `במשק פתוח ידוע כי ${condition.text}. איזו מהטענות הבאות נכונה?`,
       explanation: `מדוח יצירת ההון: I = SP + SB + SG + (IM − EX). כאן ${condition.why}, ולכן SG + (IM − EX) ${sum}. כשסכום של שני נעלמים ${sum} ואחד מהם ${s < 0 ? "חיובי" : "שלילי"}, השני חייב להיות ${sum}. אם אחד מהם ${sum}, השני יכול להיות כל דבר. הטענות הנכונות בהכרח: ${truths.join(" ")}${noneCorrect ? " אף אחת מהן לא מופיעה, ולכן כל התשובות האחרות שגויות." : ""}`,
     },
-    { choices, answer },
+    { choices, answer, slips },
   );
 }
 
@@ -481,10 +543,10 @@ function grossNet(rng: Rng): SessionQuestion {
     const yNet = yGross - depreciation;
     const iNet = iGross - depreciation;
     const facts = [
-      fact("התוצר הלאומי הנקי", yNet, [yGross, yGross + depreciation, yNet - depreciation], money, true),
-      fact("ההשקעה הנקייה במשק", iNet, [iGross, iGross + depreciation, iNet - depreciation], money, true),
-      fact("הצריכה הפרטית", c, [c - depreciation, c + depreciation], money, true),
-      fact("הצריכה הציבורית", g, [g - depreciation, g + depreciation], money, true),
+      fact("התוצר הלאומי הנקי", yNet, [[yGross, "gross-net"], [yGross + depreciation, "gross-net"], [yNet - depreciation, "gross-net"]], money, true),
+      fact("ההשקעה הנקייה במשק", iNet, [[iGross, "gross-net"], [iGross + depreciation, "gross-net"], [iNet - depreciation, "gross-net"]], money, true),
+      fact("הצריכה הפרטית", c, [[c - depreciation, "depreciation"], [c + depreciation, "depreciation"]], money, true),
+      fact("הצריכה הציבורית", g, [[g - depreciation, "depreciation"], [g + depreciation, "depreciation"]], money, true),
     ];
     return question(
       {
@@ -514,11 +576,11 @@ function netTaxes(rng: Rng): SessionQuestion {
     const yd = y - tn;
     if (tdn <= 0 || tin <= 0 || sg === 0) return null;
     const facts = [
-      fact("המסים נטו", tn, [td + ti - tr, td + ti, tdn], money, true),
-      fact("המסים הישירים נטו", tdn, [td, td + tr], money, true),
-      fact("המסים העקיפים נטו", tin, [ti, ti + subsidies], money, true),
-      fact("ההכנסה הפנויה", yd, [y - td - ti, y - tdn, y], money, true),
-      budget(sg, [g - td, td + ti - g]),
+      fact("המסים נטו", tn, [[td + ti - tr, "tn-subsidies"], [td + ti, "tn-transfers"], [tdn, "calc"]], money, true),
+      fact("המסים הישירים נטו", tdn, [[td, "tn-transfers"], [td + tr, "tn-transfers"]], money, true),
+      fact("המסים העקיפים נטו", tin, [[ti, "tn-subsidies"], [ti + subsidies, "tn-subsidies"]], money, true),
+      fact("ההכנסה הפנויה", yd, [[y - td - ti, "tn-transfers"], [y - tdn, "yd-formula"], [y, "yd-formula"]], money, true),
+      budget(sg, [[g - td, "budget-calc"], [td + ti - g, "tn-transfers"]]),
     ];
     return question(
       {
@@ -555,11 +617,11 @@ function sourcesAndUses(rng: Rng): SessionQuestion {
     const yd = y - tn;
     if (inv <= 0 || sp <= 0 || surplus === 0 || sg === 0 || yd !== c + sp) return null;
     const facts = [
-      fact("ההשקעה הנקייה במשק", inv, [y - c - g, inv + 2 * ex, inv - surplus], money, true),
+      fact("ההשקעה הנקייה במשק", inv, [[y - c - g, "y-from-uses"], [inv + 2 * ex, "surplus-sign"], [inv - surplus, "surplus-in-i"]], money, true),
       trade(surplus, []),
-      fact("החיסכון האישי", sp, [sp + surplus * 2, inv - sg, sp - sg * 2], money, true),
-      budget(sg, [g, tn]),
-      fact("ההכנסה הפנויה", yd, [y, c, yd + sp], money, true),
+      fact("החיסכון האישי", sp, [[sp + surplus * 2, "surplus-sign"], [inv - sg, "surplus-in-i"], [sp - sg * 2, "budget-sign"]], money, true),
+      budget(sg, [[g, "budget-calc"], [tn, "budget-calc"]]),
+      fact("ההכנסה הפנויה", yd, [[y, "yd-formula"], [c, "yd-formula"], [yd + sp, "yd-formula"]], money, true),
     ];
     return question(
       {
@@ -575,6 +637,12 @@ function sourcesAndUses(rng: Rng): SessionQuestion {
           ["מסים נטו", tn],
         ])}. ${DEFAULTS} ${ASK}`,
         explanation: `Y + IM = C + G + I + EX, ולכן I = ${money(y)} + ${par(im)} − ${money(c)} − ${money(g)} − ${money(ex)} = ${money(inv)}. IM − EX = ${money(surplus)}: ${tradeText(surplus)}. SG = TN − G = ${money(sg)} (${budgetText(sg)}). יצירת הון: SP + SB + SG + IM = I + EX, ולכן SP = ${money(sp)}. YD = Y − TN = ${money(yd)}, וגם C + SP = ${money(c + sp)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus, im, ex }, [
+          ["I", `במקורות ושימושים: I = Y + IM − C − G − EX = ${money(inv)}.`],
+          ["BD", `בתקציב: BD = G − TN = ${money(-sg)}.`],
+          ["SG", `SG = −BD = ${money(sg)}.`],
+          ["SP", `ביצירת הון: SP = I + EX − SG − IM = ${money(sp)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -616,9 +684,9 @@ function household(rng: Rng): SessionQuestion {
       used ? `רכישת רכב משומש ${money(used)} ש"ח` : "",
     ].filter(Boolean);
     const facts = [
-      fact("ההכנסה הפנויה", yd, [yd - 2 * capital, yd - interest, yd - allowances], money, true),
-      fact("הצריכה הפרטית", c, [c + principal, c + stocks, c - interest, used ? c + used : c + principal + stocks], money, true),
-      fact("החיסכון האישי", sp, [sp - principal, sp + interest, sp - 2 * capital]),
+      fact("ההכנסה הפנויה", yd, [[yd - 2 * capital, capital < 0 ? "capital-loss" : "income-missing"], [yd - interest, "interest-c"], [yd - allowances, "income-missing"]], money, true),
+      fact("הצריכה הפרטית", c, [[c + principal, "c-not-final"], [c + stocks, "c-not-final"], [c - interest, "interest-c"], [used ? c + used : c + principal + stocks, "c-not-final"]], money, true),
+      fact("החיסכון האישי", sp, [[sp - principal, "c-not-final"], [sp + interest, "interest-c"], [sp - 2 * capital, capital < 0 ? "capital-loss" : "income-missing"]]),
     ];
     return question(
       {
@@ -647,12 +715,12 @@ function twoLevels(rng: Rng): SessionQuestion {
     const aps1 = Number((1 - apc1 / 100).toFixed(2));
     const mps = Number((1 - mpc).toFixed(2));
     const facts = [
-      fact("הנטייה השולית לצרוך", mpc, [apc1 / 100, mps, Number((dc / (yd1 + delta)).toFixed(2))], dec),
-      fact("הנטייה השולית לחסוך", mps, [mpc, aps1], dec),
-      fact("ברמת ההכנסה הראשונה הנטייה הממוצעת לצרוך", apc1 / 100, [mpc, Number((apc1 / 100 + 0.1).toFixed(2)), aps1], dec),
-      fact("ברמת ההכנסה הראשונה הנטייה הממוצעת לחסוך", aps1, [-aps1, mps, Number((aps1 + 0.1).toFixed(2))], dec),
-      fact("החיסכון גדל ב", ds, [dc, -ds, delta]),
-      words("הנטייה הממוצעת לצרוך ירדה", ["הנטייה הממוצעת לצרוך עלתה", "הנטייה הממוצעת לחסוך ירדה"]),
+      fact("הנטייה השולית לצרוך", mpc, [[apc1 / 100, "avg-vs-marginal"], [mps, "consume-vs-save"], [Number((dc / (yd1 + delta)).toFixed(2)), "avg-vs-marginal"]], dec),
+      fact("הנטייה השולית לחסוך", mps, [[mpc, "consume-vs-save"], [aps1, "avg-vs-marginal"]], dec),
+      fact("ברמת ההכנסה הראשונה הנטייה הממוצעת לצרוך", apc1 / 100, [[mpc, "avg-vs-marginal"], [Number((apc1 / 100 + 0.1).toFixed(2)), "calc"], [aps1, "consume-vs-save"]], dec),
+      fact("ברמת ההכנסה הראשונה הנטייה הממוצעת לחסוך", aps1, [[-aps1, "sign"], [mps, "avg-vs-marginal"], [Number((aps1 + 0.1).toFixed(2)), "calc"]], dec),
+      fact("החיסכון גדל ב", ds, [[dc, "consume-vs-save"], [-ds, "sign"], [delta, "calc"]]),
+      words("הנטייה הממוצעת לצרוך ירדה", [["הנטייה הממוצעת לצרוך עלתה", "arrows"], ["הנטייה הממוצעת לחסוך ירדה", "arrows"]]),
     ];
     return question(
       {
@@ -680,11 +748,11 @@ function mpcAtLevel(rng: Rng): SessionQuestion {
     const aps = Number((1 - apc / 100).toFixed(2));
     const mps = Number((1 - mpc).toFixed(2));
     const facts = [
-      fact("החיסכון האישי", sp, [-sp, Math.round(sp * mpc)]),
-      fact("הנטייה הממוצעת לצרוך", apc / 100, [mpc, aps, Number((apc / 100 + 0.1).toFixed(2))], dec),
-      fact("הנטייה הממוצעת לחסוך", aps, [-aps, mps], dec),
-      fact(`עלייה של ${money(step)} בהכנסה תגדיל את הצריכה ב`, dc, [step - dc, Math.round((step * apc) / 100), step]),
-      fact("הנטייה השולית לחסוך", mps, [mpc, aps], dec),
+      fact("החיסכון האישי", sp, [[-sp, "sign"], [Math.round(sp * mpc), "avg-vs-marginal"]]),
+      fact("הנטייה הממוצעת לצרוך", apc / 100, [[mpc, "avg-vs-marginal"], [aps, "consume-vs-save"], [Number((apc / 100 + 0.1).toFixed(2)), "calc"]], dec),
+      fact("הנטייה הממוצעת לחסוך", aps, [[-aps, "sign"], [mps, "avg-vs-marginal"]], dec),
+      fact(`עלייה של ${money(step)} בהכנסה תגדיל את הצריכה ב`, dc, [[step - dc, "consume-vs-save"], [Math.round((step * apc) / 100), "avg-vs-marginal"], [step, "calc"]]),
+      fact("הנטייה השולית לחסוך", mps, [[mpc, "consume-vs-save"], [aps, "avg-vs-marginal"]], dec),
     ];
     return question(
       {
@@ -711,11 +779,11 @@ function linearAt(rng: Rng): SessionQuestion {
     const aps = Number((1 - apc).toFixed(2));
     const mps = Number((1 - b).toFixed(2));
     const facts = [
-      fact("הצריכה הפרטית", c, [Math.round(b * yd), a + yd, c - a], money, true),
-      fact("החיסכון האישי", sp, [-sp, Math.round(yd - b * yd), sp + a]),
-      fact("הנטייה הממוצעת לצרוך", apc, [b, aps, Number((apc + 0.1).toFixed(2))], dec),
-      fact("הנטייה הממוצעת לחסוך", aps, [mps, -aps], dec),
-      fact("הנטייה השולית לחסוך", mps, [b, aps], dec),
+      fact("הצריכה הפרטית", c, [[Math.round(b * yd), "intercept"], [a + yd, "calc"], [c - a, "intercept"]], money, true),
+      fact("החיסכון האישי", sp, [[-sp, "sign"], [Math.round(yd - b * yd), "intercept"], [sp + a, "intercept"]]),
+      fact("הנטייה הממוצעת לצרוך", apc, [[b, "avg-vs-marginal"], [aps, "consume-vs-save"], [Number((apc + 0.1).toFixed(2)), "calc"]], dec),
+      fact("הנטייה הממוצעת לחסוך", aps, [[mps, "avg-vs-marginal"], [-aps, "sign"]], dec),
+      fact("הנטייה השולית לחסוך", mps, [[b, "consume-vs-save"], [aps, "avg-vs-marginal"]], dec),
     ];
     return question(
       {
@@ -742,10 +810,10 @@ function linearTable(rng: Rng): SessionQuestion {
     const at = (yd: number) => a + (b10 * yd) / 10;
     if (!Number.isInteger(breakEven) || ![yd1, yd2, yd3].every((yd) => Number.isInteger(at(yd)))) return null;
     const facts = [
-      fact("הנטייה השולית לצרוך", b, [Number((at(yd1) / yd1).toFixed(2)), Number((1 - b).toFixed(2))], dec),
-      fact("הצריכה בהכנסה פנויה 0 היא", a, [at(yd1) - yd1, a * 2, Math.round(at(yd1) - yd1 * (1 - b))], money, true),
-      fact(`בהכנסה פנויה של ${money(yd3)} הצריכה תהיה`, at(yd3), [at(yd2) + (yd3 - yd2), (b10 * yd3) / 10, at(yd3) + a], money, true),
-      fact("החיסכון שווה 0 בהכנסה פנויה של", breakEven, [a, Math.round(a / b), breakEven * 2], money, true),
+      fact("הנטייה השולית לצרוך", b, [[Number((at(yd1) / yd1).toFixed(2)), "avg-vs-marginal"], [Number((1 - b).toFixed(2)), "consume-vs-save"]], dec),
+      fact("הצריכה בהכנסה פנויה 0 היא", a, [[at(yd1) - yd1, "intercept"], [a * 2, "intercept"], [Math.round(at(yd1) - yd1 * (1 - b)), "intercept"]], money, true),
+      fact(`בהכנסה פנויה של ${money(yd3)} הצריכה תהיה`, at(yd3), [[at(yd2) + (yd3 - yd2), "avg-vs-marginal"], [(b10 * yd3) / 10, "intercept"], [at(yd3) + a, "intercept"]], money, true),
+      fact("החיסכון שווה 0 בהכנסה פנויה של", breakEven, [[a, "break-even"], [Math.round(a / b), "break-even"], [breakEven * 2, "break-even"]], money, true),
     ];
     return question(
       {
@@ -769,13 +837,13 @@ function nextStep(rng: Rng): SessionQuestion {
   const same = `מתוך ${money(delta)} הש"ח הבאים, ${money(dc)} ילכו לצריכה ו־${money(ds)} לחיסכון.`;
   const less = `מתוך ${money(delta)} הש"ח הבאים, פחות מ־${money(dc)} ילכו לצריכה ויותר מ־${money(ds)} לחיסכון.`;
   const right = linear ? same : less;
-  const wrong = [
-    same,
-    less,
-    `מתוך ${money(delta)} הש"ח הבאים, יותר מ־${money(dc)} ילכו לצריכה ופחות מ־${money(ds)} לחיסכון.`,
-    "הצריכה הפרטית תקטן.",
-    "החיסכון האישי יקטן.",
-    `הנטייה השולית לחסוך תרד מתחת ל־${dec(1 - mpc)}.`,
+  const wrong: [string, SlipId][] = [
+    [same, "linear-vs-decreasing"],
+    [less, "linear-vs-decreasing"],
+    [`מתוך ${money(delta)} הש"ח הבאים, יותר מ־${money(dc)} ילכו לצריכה ופחות מ־${money(ds)} לחיסכון.`, "linear-vs-decreasing"],
+    ["הצריכה הפרטית תקטן.", "arrows"],
+    ["החיסכון האישי יקטן.", "arrows"],
+    [`הנטייה השולית לחסוך תרד מתחת ל־${dec(1 - mpc)}.`, "linear-vs-decreasing"],
   ];
   return question(
     {
@@ -785,7 +853,7 @@ function nextStep(rng: Rng): SessionQuestion {
       prompt: `לאחרונה ההכנסה הפנויה של משפחה עלתה ב־${money(delta)} ש"ח, והצריכה הפרטית שלה עלתה ב־${money(dc)} ש"ח. פונקציית הצריכה של המשפחה ${linear ? "ליניארית" : "בעלת נטייה שולית לצרוך פוחתת"}. ההכנסה הפנויה תעלה שוב ב־${money(delta)} ש"ח. איזו מהטענות הבאות נכונה?`,
       explanation: `MPC כרגע ${dec(mpc)}. ${linear ? `בפונקציה ליניארית MPC קבוע, ולכן כל תוספת של ${money(delta)} מתחלקת שוב ${money(dc)} לצריכה ו-${money(ds)} לחיסכון.` : `כש-MPC פוחת, MPS עולה: מהתוספת הבאה ילכו לצריכה פחות מ-${money(dc)} ולחיסכון יותר מ-${money(ds)}. הצריכה עדיין עולה.`}`,
     },
-    singleChoices(rng, right, wrong.filter((item) => item !== right)),
+    singleChoices(rng, right, wrong.filter(([text]) => text !== right)),
   );
 }
 
@@ -816,13 +884,13 @@ function transfer(rng: Rng): SessionQuestion {
       ? `זהה ופוחת, מעשיר לעני (צמצום אי-שוויון): העשיר מוריד ${money(Math.round(amount * rich))} והעני מוסיף ${money(Math.round(amount * poor))}. הסך עולה ב-${money(net)}.`
       : `זהה ופוחת, מעני לעשיר (גידול באי-שוויון): העני מוריד ${money(Math.round(amount * poor))} והעשיר מוסיף ${money(Math.round(amount * rich))}. הסך יורד ב-${money(net)}.`;
   }
-  const wrong = [
-    "אי אפשר לדעת מה יקרה לסך הצריכה הפרטית.",
-    "סך הצריכה הפרטית לא ישתנה.",
-    `סך הצריכה הפרטית יעלה ב־${money(net)}.`,
-    `סך הצריכה הפרטית ירד ב־${money(net)}.`,
-    `סך הצריכה הפרטית יעלה ב־${money(Math.round(amount * poor))}.`,
-    `סך הצריכה הפרטית ירד ב־${money(Math.round(amount * rich))}.`,
+  const wrong: [string, SlipId][] = [
+    ["אי אפשר לדעת מה יקרה לסך הצריכה הפרטית.", "transfer-rule"],
+    ["סך הצריכה הפרטית לא ישתנה.", "transfer-rule"],
+    [`סך הצריכה הפרטית יעלה ב־${money(net)}.`, "transfer-rule"],
+    [`סך הצריכה הפרטית ירד ב־${money(net)}.`, "transfer-rule"],
+    [`סך הצריכה הפרטית יעלה ב־${money(Math.round(amount * poor))}.`, "calc"],
+    [`סך הצריכה הפרטית ירד ב־${money(Math.round(amount * rich))}.`, "calc"],
   ];
   return question(
     {
@@ -832,7 +900,7 @@ function transfer(rng: Rng): SessionQuestion {
       prompt: `${setup}. הממשלה מעבירה ${money(amount)} ש"ח ${toPoor ? "מאדם עשיר לאדם עני" : "מאדם עני לאדם עשיר"}. איזו מהטענות הבאות נכונה?`,
       explanation: `סדר הבדיקה: האם הפונקציות זהות, אחר כך קבועה או פוחתת, ואחר כך כיוון ההעברה. ${why}`,
     },
-    singleChoices(rng, right, wrong.filter((item) => item !== right)),
+    singleChoices(rng, right, wrong.filter(([text]) => text !== right)),
   );
 }
 
@@ -854,12 +922,12 @@ function reviewReports(rng: Rng): SessionQuestion {
     const y = yd + tn + sb;
     if (c <= 0 || tn <= 0 || tr <= 0 || surplus === 0 || c + g + inv - surplus !== y) return null;
     const facts = [
-      fact("הצריכה הפרטית", c, [yd, yd + sp, c + 100], money, true),
-      fact("המסים נטו", tn, [g + bd, taxes, g], money, true),
-      fact("תשלומי ההעברה", tr, [taxes - g, tr + 300, bd], money, true),
-      trade(surplus, [surplus + sb]),
-      fact("התוצר הלאומי", y, [yd + tn, c + g + inv, y + surplus], money, true),
-      fact("ההשקעה הנקייה של המשק", national, [inv, sp + sb]),
+      fact("הצריכה הפרטית", c, [[yd, "yd-formula"], [yd + sp, "yd-formula"], [c + 100, "calc"]], money, true),
+      fact("המסים נטו", tn, [[g + bd, "budget-sign"], [taxes, "tn-transfers"], [g, "budget-calc"]], money, true),
+      fact("תשלומי ההעברה", tr, [[taxes - g, "budget-calc"], [tr + 300, "calc"], [bd, "budget-calc"]], money, true),
+      trade(surplus, [[surplus + sb, "in-vs-of"]]),
+      fact("התוצר הלאומי", y, [[yd + tn, "sb-in-yd"], [c + g + inv, "y-from-uses"], [y + surplus, "y-from-uses"]], money, true),
+      fact("ההשקעה הנקייה של המשק", national, [[inv, "in-vs-of"], [sp + sb, "in-vs-of"]]),
     ];
     return question(
       {
@@ -875,6 +943,13 @@ function reviewReports(rng: Rng): SessionQuestion {
           ["השקעה נקייה במשק", inv],
         ])}. המסים הישירים (מס הכנסה ומס חברות) לפני תשלומי העברה הסתכמו ב־${money(taxes)}. במשק אין פחת. ${ASK}`,
         explanation: `C = YD − SP = ${money(c)}. TN = G − BD = ${money(tn)}. תשלומי ההעברה = ${money(taxes)} − ${money(tn)} = ${money(tr)}. SG = ${money(sg)}. ההשקעה הנקייה של המשק = ${money(sp)} + ${par(sb)} + ${par(sg)} = ${money(national)}. IM − EX = I − ${money(national)} = ${money(surplus)}: ${tradeText(surplus)}. Y = YD + TN + SB = ${money(y)}.`,
+        reports: threeReports({ y, c, g, inv, sp, sb, sg, tn, surplus }, [
+          ["C", `C = YD − SP = ${money(yd)} − ${money(sp)} = ${money(c)}.`],
+          ["TN", `בתקציב: TN = G − BD = ${money(tn)}. תשלומי ההעברה = ${money(taxes)} − ${money(tn)} = ${money(tr)}.`],
+          ["SG", `SG = −BD = ${money(sg)}.`],
+          ["TRADE", `ביצירת הון: IM − EX = I − (SP + SB + SG) = ${money(surplus)}: ${tradeText(surplus)}.`],
+          ["Y", `Y = YD + TN + SB = ${money(y)}. בדיקה במקורות ושימושים: C + G + I − (IM − EX) = ${money(c + g + inv - surplus)}.`],
+        ]),
       },
       bookletChoices(r, facts, 3),
     );
@@ -894,11 +969,11 @@ function incomeFall(rng: Rng): SessionQuestion {
     const c1 = c2 + dc;
     const ds = delta - dc;
     const facts = [
-      fact("הצריכה ירדה ב", dc, [ds, delta, c1 - yd2], money, true),
-      fact("החיסכון ירד ב", ds, [dc, delta], money, true),
-      fact("הנטייה השולית לצרוך", mpc, [Number((c2 / yd2).toFixed(2)), Number((1 - mpc).toFixed(2))], dec),
-      words("הנטייה הממוצעת לצרוך עלתה", ["הנטייה הממוצעת לצרוך ירדה", "הנטייה הממוצעת לצרוך לא השתנתה"]),
-      words("הנטייה הממוצעת לחסוך ירדה", ["הנטייה הממוצעת לחסוך עלתה", "הנטייה הממוצעת לחסוך לא השתנתה"]),
+      fact("הצריכה ירדה ב", dc, [[ds, "consume-vs-save"], [delta, "calc"], [c1 - yd2, "calc"]], money, true),
+      fact("החיסכון ירד ב", ds, [[dc, "consume-vs-save"], [delta, "calc"]], money, true),
+      fact("הנטייה השולית לצרוך", mpc, [[Number((c2 / yd2).toFixed(2)), "avg-vs-marginal"], [Number((1 - mpc).toFixed(2)), "consume-vs-save"]], dec),
+      words("הנטייה הממוצעת לצרוך עלתה", [["הנטייה הממוצעת לצרוך ירדה", "arrows"], ["הנטייה הממוצעת לצרוך לא השתנתה", "arrows"]]),
+      words("הנטייה הממוצעת לחסוך ירדה", [["הנטייה הממוצעת לחסוך עלתה", "arrows"], ["הנטייה הממוצעת לחסוך לא השתנתה", "arrows"]]),
     ];
     return question(
       {

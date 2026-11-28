@@ -3,6 +3,8 @@ import test from "node:test";
 import { generateForLesson, generateOne, liveQuestionIds, NONE, templateIds } from "../lib/quiz-generate.ts";
 import { mulberry32 } from "../lib/rng.ts";
 import type { SessionQuestion } from "../lib/quiz-session.ts";
+import { sideTotal } from "../lib/reports.ts";
+import { slipText } from "../lib/slips.ts";
 
 const LESSONS = ["national-accounts", "consumption"];
 const SEEDS = 300;
@@ -142,4 +144,34 @@ test("no two choices make the same claim in a different order", () => {
       assert.equal(new Set(claims).size, claims.length, `${question.id}: ${question.choices.join(" | ")}`);
     }
   }
+});
+
+test("every wrong choice names its slip, and the answer has none", () => {
+  for (const lessonId of LESSONS) {
+    for (const question of draws(lessonId)) {
+      assert.equal(question.slips?.length, 5, question.id);
+      question.slips!.forEach((slip, index) => {
+        if (index === question.answer) assert.equal(slip, null, question.id);
+        else assert.ok(slip && slipText(slip), `${question.id}: choice ${index} has no known slip (${slip})`);
+      });
+    }
+  }
+});
+
+test("the three reports balance, and every unknown has a step with an explanation", () => {
+  let boards = 0;
+  for (const lessonId of LESSONS) {
+    for (const question of draws(lessonId)) {
+      if (!question.reports) continue;
+      boards += 1;
+      for (const account of question.reports.accounts) {
+        assert.equal(sideTotal(account.right), sideTotal(account.left), `${question.id}: ${account.title}`);
+      }
+      const used = new Set(
+        question.reports.accounts.flatMap((account) => [...account.right, ...account.left]).flatMap((cell) => (cell.step ? [cell.step] : [])),
+      );
+      assert.deepEqual([...used].sort((a, b) => a - b), question.reports.steps.map((_, index) => index + 1), question.id);
+    }
+  }
+  assert.ok(boards > SEEDS * 5, `only ${boards} boards`);
 });
