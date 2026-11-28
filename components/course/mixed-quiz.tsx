@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import { useProgress } from "@/components/progress/progress-provider";
 import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
-import { lessonKey } from "@/lib/progress-logic";
+import { groupByLesson, lessonKey } from "@/lib/progress-logic";
 import type { Question } from "@/lib/schemas";
 
 export function MixedQuiz({
@@ -17,7 +17,7 @@ export function MixedQuiz({
   courseTitle: string;
   lessons: { id: string; questions: Question[] }[];
 }) {
-  const { recordMixed } = useProgress();
+  const { recordMixed, recordLoose } = useProgress();
   const questions = useMemo<PlayQuestion[]>(
     () =>
       lessons.flatMap((lesson) =>
@@ -38,7 +38,7 @@ export function MixedQuiz({
         </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">מבחן מעורב</h1>
         <p className="mt-2 text-muted-foreground">
-          12 שאלות בהגרלה חדשה: מושגים משני השיעורים, וחישובים עם מספרים חדשים. הציון נשמר בנפרד.
+          12 שאלות בהגרלה חדשה: מושגים מכל השיעורים, וחישובים עם מספרים חדשים. הציון נשמר בנפרד.
         </p>
       </header>
       <QuizRunner
@@ -46,21 +46,17 @@ export function MixedQuiz({
         practice={{ bankPerLesson: 3, generatedCount: 6 }}
         questions={questions}
         onComplete={(results) => {
-          const groups = new Map<string, typeof results>();
-          for (const result of results) {
-            const key = lessonKey(courseId, result.lessonId);
-            const list = groups.get(key) ?? [];
-            list.push(result);
-            groups.set(key, list);
-          }
           const correct = results.filter((result) => result.correct).length;
           recordMixed(
             courseId,
-            [...groups.entries()].map(([key, list]) => ({ lessonKey: key, results: list })),
+            groupByLesson(results, (result) => lessonKey(courseId, result.lessonId)),
             correct,
             results.length,
           );
         }}
+        onPartial={(results) =>
+          recordLoose(groupByLesson(results, (result) => lessonKey(courseId, result.lessonId)))
+        }
       />
     </div>
   );

@@ -179,7 +179,7 @@ export function applyCard(
   at: string,
 ): ProgressState {
   const prev = state.cards[cardId];
-  return {
+  return withStudyDay({
     ...state,
     cards: {
       ...state.cards,
@@ -189,7 +189,7 @@ export function applyCard(
         at,
       },
     },
-  };
+  });
 }
 
 export function mistakeIds(state: ProgressState) {
@@ -237,4 +237,20 @@ export function lessonStats(state: ProgressState, key: string) {
     answered,
     missed,
   };
+}
+
+/** Groups graded answers by lesson, for applyLooseAnswers and applyMixedQuiz. */
+export function groupByLesson<T extends GradedAnswer>(
+  results: readonly T[],
+  keyOf: (result: T) => string | null,
+) {
+  const groups = new Map<string, GradedAnswer[]>();
+  for (const result of results) {
+    const key = keyOf(result);
+    if (!key) continue;
+    const list = groups.get(key) ?? [];
+    list.push({ id: result.id, correct: result.correct, selectedIndex: result.selectedIndex });
+    groups.set(key, list);
+  }
+  return [...groups.entries()].map(([lessonKey, list]) => ({ lessonKey, results: list }));
 }

@@ -3,7 +3,7 @@ import path from "node:path";
 
 const outDir = path.resolve("out");
 const indexPath = path.join(outDir, "index.html");
-const outputs = [path.join(outDir, "pinkas.html"), "/opt/cursor/artifacts/pinkas.html"];
+const outputs = [path.join(outDir, "pinkas.html")];
 
 function dataUri(filePath, mime) {
   const data = fs.readFileSync(filePath).toString("base64");

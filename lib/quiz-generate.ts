@@ -52,12 +52,21 @@ function fallbackChoices(correct: string) {
   return [money(value + 100), money(value - 100), money(value + 250), money(value * 2), money(value + 50)];
 }
 
+let preferredChoices = 4;
+
 function draft(question: Draft): SessionQuestion {
   const need = (question.choiceCount ?? 4) - 1;
+  const want = Math.max(need, preferredChoices - 1);
+  const numeric = /^[−-]?\d[\d,]*(?:\.\d+)?$/.test(question.correct);
   const distractors: string[] = [];
-  for (const choice of [...question.distractors, ...fallbackChoices(question.correct)]) {
+  for (const choice of question.distractors) {
+    if (distractors.length === want) break;
     if (choice !== question.correct && !distractors.includes(choice)) distractors.push(choice);
-    if (distractors.length === need) break;
+  }
+  for (const choice of fallbackChoices(question.correct)) {
+    // Worded filler ("לא …") only makes up the minimum, never the optional fifth choice.
+    if (distractors.length >= (numeric ? want : need)) break;
+    if (choice !== question.correct && !distractors.includes(choice)) distractors.push(choice);
   }
   if (distractors.length < need) throw new Error(`${question.id} needs ${need} distractors`);
   return {
@@ -67,7 +76,7 @@ function draft(question: Draft): SessionQuestion {
     prompt: question.prompt,
     explanation: question.explanation,
     calc: true,
-    choices: [question.correct, ...distractors.slice(0, need)],
+    choices: [question.correct, ...distractors],
     answer: 0,
   };
 }
@@ -625,6 +634,8 @@ function marginalChange(rng: Rng): SessionQuestion {
       `MPC = ${decimal(10 - tenths)} ו־MPS = ${decimal(tenths)}`,
       `MPC = ${decimal(tenths)} ו־MPS = ${decimal(tenths)}`,
       `MPC = ${decimal(firstApc - 1)} ו־MPS = ${decimal(11 - firstApc)}`,
+      `MPC = ${decimal(10 - firstApc)} ו־MPS = ${decimal(firstApc)}`,
+      `MPC = ${decimal(10)} ו־MPS = ${decimal(0)}`,
     ],
     explanation: `MPC = ${money(deltaC)} / ${money(delta)} = ${decimal(tenths)}. MPS = 1 − MPC = ${decimal(10 - tenths)}. ${decimal(firstApc)} הוא APC, לא MPC.`,
   });
@@ -771,6 +782,7 @@ function transfer(rng: Rng): SessionQuestion {
       `לא משתנה`,
       `יורד ב־${money(down)}`,
       `עולה ב־${money(up)}`,
+      `אי אפשר לדעת`,
     ],
     explanation: `העשיר מוריד ${money(down)}. העני מוסיף ${money(up)}. הסך עולה ב־${money(net)}. ב־MPC קבוע וזהה הסך לא היה זז.`,
   });
@@ -902,9 +914,23 @@ const lessonTwo = [
   reviewReports,
 ];
 
-export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
+export function generateForLesson(
+  lessonId: string,
+  rng: Rng,
+  options: { choices?: 4 | 5 } = {},
+): SessionQuestion[] {
   const templates = lessonId === "national-accounts" ? lessonOne : lessonId === "consumption" ? lessonTwo : [];
-  return templates.map((template) => template(rng));
+  preferredChoices = options.choices ?? 4;
+  try {
+    return templates.map((template) => template(rng));
+  } finally {
+    preferredChoices = 4;
+  }
+}
+
+/** A fresh draw of one template, with new numbers. Null when the id is not a template. */
+export function generateOne(lessonId: string, templateId: string, rng: Rng): SessionQuestion | null {
+  return generateForLesson(lessonId, rng).find((question) => question.id === templateId) ?? null;
 }
 
 export function templateIds(lessonId: string) {

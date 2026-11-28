@@ -41,7 +41,7 @@ export function LessonScreen({
   questions: Question[];
   nextLesson: { id: string; title: string; kicker: string } | null;
 }) {
-  const { recordLesson } = useProgress();
+  const { recordLesson, recordLoose } = useProgress();
   const playQuestions = useMemo<PlayQuestion[]>(
     () => questions.map((question) => ({ ...question, lessonId })),
     [questions, lessonId],
@@ -123,6 +123,7 @@ export function LessonScreen({
             questions={playQuestions}
             practice={{ bankPerLesson: 6, generatedCount: 6 }}
             onComplete={(results) => recordLesson(lessonKey(courseId, lessonId), results)}
+            onPartial={(results) => recordLoose([{ lessonKey: lessonKey(courseId, lessonId), results }])}
           />
         </TabsContent>
       </Tabs>

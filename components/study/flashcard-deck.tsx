@@ -5,7 +5,9 @@ import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProgress } from "@/components/progress/progress-provider";
 import { looksLikeFormula } from "@/lib/formula";
+import type { CardRecord } from "@/lib/progress-logic";
 import type { Flashcard } from "@/lib/schemas";
+import { orderCards, type CardMode } from "@/lib/study-plan";
 import { cn } from "@/lib/utils";
 
 function Face({ text, className }: { text: string; className?: string }) {
@@ -24,8 +26,18 @@ function Face({ text, className }: { text: string; className?: string }) {
   );
 }
 
-export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
-  const { recordCard } = useProgress();
+export function FlashcardDeck({ cards: allCards }: { cards: Flashcard[] }) {
+  const { recordCard, state } = useProgress();
+  const [mode, setMode] = useState<CardMode>("smart");
+  // The order is fixed by the records as they were when the round started,
+  // so marking a card does not reshuffle the cards still ahead.
+  const [frozen, setFrozen] = useState<Record<string, CardRecord> | null>(null);
+  const records = frozen ?? state.cards;
+  const cards = useMemo(() => orderCards(allCards, records, mode), [allCards, records, mode]);
+  const missedCount = useMemo(
+    () => allCards.filter((card) => state.cards[card.id] && !state.cards[card.id].known).length,
+    [allCards, state.cards],
+  );
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [known, setKnown] = useState(0);
@@ -34,10 +46,11 @@ export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
 
   const card = cards[index];
   const total = cards.length;
-  const progress = useMemo(() => Math.round((index / total) * 100), [index, total]);
+  const progress = total ? Math.round((index / total) * 100) : 0;
 
   function mark(remembered: boolean) {
     if (!card) return;
+    if (!frozen) setFrozen(state.cards);
     recordCard(card.id, remembered);
     if (remembered) setKnown((count) => count + 1);
     else setAgain((count) => count + 1);
@@ -49,12 +62,51 @@ export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
     setIndex((current) => current + 1);
   }
 
-  function restart() {
+  function restart(nextMode: CardMode = mode) {
+    setMode(nextMode);
+    setFrozen(null);
     setIndex(0);
     setFlipped(false);
     setKnown(0);
     setAgain(0);
     setDone(false);
+  }
+
+  const modePicker = (
+    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1" role="group" aria-label="אילו כרטיסים">
+      {(
+        [
+          ["smart", "כל החפיסה"],
+          ["missed", `רק מה שלא ידעתי (${missedCount})`],
+        ] as const
+      ).map(([value, label]) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={mode === value}
+          onClick={() => restart(value)}
+          className={cn(
+            "min-h-10 rounded-xl px-2 text-sm font-medium",
+            "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            mode === value ? "bg-background shadow-sm" : "text-muted-foreground",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (total === 0) {
+    return (
+      <div className="space-y-4">
+        {modePicker}
+        <div className="rounded-3xl border bg-card px-6 py-10 text-center shadow-soft">
+          <h2 className="text-xl font-bold">אין כרטיסים לחזרה</h2>
+          <p className="mt-2 text-muted-foreground">כל כרטיס שתסמנו &quot;עוד לא&quot; יחכה כאן.</p>
+        </div>
+      </div>
+    );
   }
 
   if (done) {
@@ -67,10 +119,17 @@ export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
         <p className="mt-2 text-muted-foreground">
           ידעת {known} מתוך {total}. {again > 0 ? `${again} מסומנים לחזרה.` : "החפיסה נקייה."}
         </p>
-        <Button type="button" className="mt-6 h-12 px-5 text-base" onClick={restart}>
-          <RotateCcw />
-          עוד סיבוב
-        </Button>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <Button type="button" className="h-12 px-5 text-base" onClick={() => restart()}>
+            <RotateCcw />
+            עוד סיבוב
+          </Button>
+          {missedCount > 0 && mode !== "missed" ? (
+            <Button type="button" variant="outline" className="h-12 px-5 text-base" onClick={() => restart("missed")}>
+              רק מה שלא ידעתי ({missedCount})
+            </Button>
+          ) : null}
+        </div>
       </div>
     );
   }
@@ -79,6 +138,7 @@ export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
 
   return (
     <div className="space-y-4">
+      {modePicker}
       <div className="flex items-center justify-between text-sm text-muted-foreground">
         <span>
           כרטיס {index + 1} מתוך {total}
@@ -110,7 +170,7 @@ export function FlashcardDeck({ cards }: { cards: Flashcard[] }) {
           </div>
         </button>
       </div>
-      <p className="text-center text-sm text-muted-foreground">לחצו על הכרטיס כדי להפוך אותו</p>
+      <p className="text-center text-sm text-muted-foreground">לחצו על הכרטיס כדי להפוך אותו. כרטיסים שלא ידעתם מופיעים ראשונים.</p>
 
       <div className="grid grid-cols-2 gap-3">
         <Button

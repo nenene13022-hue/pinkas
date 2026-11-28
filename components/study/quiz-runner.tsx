@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Check, RotateCcw, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 const letters = ["א", "ב", "ג", "ד", "ה"];
 const formulaRun = /[A-Za-z][A-Za-z0-9\s,.=+\-−×/()]{4,}/;
 
-function MixedText({ text, block = false }: { text: string; block?: boolean }) {
+export function MixedText({ text, block = false }: { text: string; block?: boolean }) {
   const match = block ? formulaRun.exec(text) : null;
   if (match && match.index !== undefined && match[0].trim().length > 12) {
     const before = text.slice(0, match.index).trim();
@@ -111,11 +111,14 @@ export function QuizRunner({
   questions,
   practice,
   onComplete,
+  onPartial,
 }: {
   quizId: string;
   questions: PlayQuestion[];
   practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
+  /** Answers given before leaving a quiz unfinished. They count for review, not for the score. */
+  onPartial?: (results: Result[]) => void;
 }) {
   const [round, setRound] = useState(0);
   const isClient = useSyncExternalStore(subscribeToNothing, clientOnly, serverOnly);
@@ -128,6 +131,7 @@ export function QuizRunner({
       questions={questions}
       practice={practice}
       onComplete={onComplete}
+      onPartial={onPartial}
       onRetry={() => setRound((value) => value + 1)}
     />
   );
@@ -137,32 +141,57 @@ function QuizAttempt({
   questions,
   practice,
   onComplete,
+  onPartial,
   onRetry,
 }: {
   questions: PlayQuestion[];
   practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
+  onPartial?: (results: Result[]) => void;
   onRetry: () => void;
 }) {
-  const seenRef = useRef<SeenState>(readSeen());
-  const deck = useMemo(() => {
+  const seenRef = useRef<SeenState | null>(null);
+  const [deck] = useState(() => {
+    const seen = readSeen();
     const rng = mulberry32(randomSeed());
     const bank = questions.map((question) => ({ ...question }));
     if (!practice) return shuffleWith(bank, rng).map((question) => shuffleChoices(question, rng));
     return buildPracticeSession({
       bank,
-      seen: seenRef.current.items,
+      seen: seen.items,
       rng,
       bankPerLesson: practice.bankPerLesson,
       generatedCount: practice.generatedCount,
     });
-  }, [questions, practice?.bankPerLesson, practice?.generatedCount]);
+  });
   const saved = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const explainRef = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
   const [results, setResults] = useState<Result[]>([]);
+
+  const resultsRef = useRef<Result[]>([]);
+  const flushed = useRef(0);
+  const partialRef = useRef(onPartial);
+  useEffect(() => {
+    partialRef.current = onPartial;
+  }, [onPartial]);
+
+  useEffect(() => {
+    const flush = () => {
+      if (saved.current) return;
+      const pending = resultsRef.current.slice(flushed.current);
+      if (pending.length === 0) return;
+      flushed.current = resultsRef.current.length;
+      partialRef.current?.(pending);
+    };
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, []);
 
   const total = deck.length;
   const question = deck[index];
@@ -171,7 +200,7 @@ function QuizAttempt({
 
   useEffect(() => {
     if (!question) return;
-    const next = markShown(seenRef.current, question.id, new Date().toISOString());
+    const next = markShown(seenRef.current ?? readSeen(), question.id, new Date().toISOString());
     seenRef.current = next;
     writeSeen(next);
   }, [question]);
@@ -185,18 +214,12 @@ function QuizAttempt({
     if (!question || locked) return;
     setSelected(choice);
     const correct = choice === question.answer;
-    const nextSeen = markAnswered(seenRef.current, question.id, correct, new Date().toISOString());
+    const nextSeen = markAnswered(seenRef.current ?? readSeen(), question.id, correct, new Date().toISOString());
     seenRef.current = nextSeen;
     writeSeen(nextSeen);
-    setResults((current) => [
-      ...current,
-      {
-        id: question.id,
-        lessonId: question.lessonId,
-        correct,
-        selectedIndex: choice,
-      },
-    ]);
+    const result = { id: question.id, lessonId: question.lessonId, correct, selectedIndex: choice };
+    resultsRef.current = [...resultsRef.current, result];
+    setResults(resultsRef.current);
   }
 
   function next() {

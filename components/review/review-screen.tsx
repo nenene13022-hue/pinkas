@@ -5,20 +5,17 @@ import { CircleAlert, PartyPopper } from "lucide-react";
 import { useProgress } from "@/components/progress/progress-provider";
 import { EmptyState } from "@/components/study/empty-state";
 import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
-import { lessonKey, mistakeIds, type ProgressState } from "@/lib/progress-logic";
-import type { Question } from "@/lib/schemas";
+import { groupByLesson, lessonKey, mistakeIds, type ProgressState } from "@/lib/progress-logic";
+import { reviewQueue, type ReviewItem, type ReviewLesson } from "@/lib/review-queue";
+import { mulberry32, randomSeed } from "@/lib/rng";
 
-export type ReviewQuestion = Question & {
-  courseId: string;
-  lessonId: string;
-  lessonTitle: string;
-};
+export type ReviewQuestion = ReviewItem;
 
 function subscribe() {
   return () => {};
 }
 
-export function ReviewScreen({ bank }: { bank: ReviewQuestion[] }) {
+export function ReviewScreen({ bank, lessons }: { bank: ReviewQuestion[]; lessons: ReviewLesson[] }) {
   const { state } = useProgress();
   const isClient = useSyncExternalStore(subscribe, () => true, () => false);
 
@@ -27,11 +24,11 @@ export function ReviewScreen({ bank }: { bank: ReviewQuestion[] }) {
       <header>
         <h1 className="text-3xl font-bold tracking-tight">חזרה על טעויות</h1>
         <p className="mt-2 text-muted-foreground">
-          תשובה נכונה מוציאה את השאלה מהרשימה. הציון המלא של השיעור נשאר כמו שהיה.
+          תשובה נכונה מוציאה את השאלה מהרשימה. שאלות חישוב חוזרות עם מספרים חדשים. הציון המלא של השיעור נשאר כמו שהיה.
         </p>
       </header>
       {isClient ? (
-        <ReviewSession bank={bank} initial={state} />
+        <ReviewSession bank={bank} lessons={lessons} initial={state} />
       ) : (
         <p className="text-muted-foreground">אוסף את הטעויות…</p>
       )}
@@ -41,16 +38,25 @@ export function ReviewScreen({ bank }: { bank: ReviewQuestion[] }) {
 
 function ReviewSession({
   bank,
+  lessons,
   initial,
 }: {
   bank: ReviewQuestion[];
+  lessons: ReviewLesson[];
   initial: ProgressState;
 }) {
   const { recordLoose } = useProgress();
-  const [queue] = useState(() => {
-    const ids = new Set(mistakeIds(initial));
-    return bank.filter((question) => ids.has(question.id));
-  });
+  const [queue] = useState(() =>
+    reviewQueue(bank, mistakeIds(initial), lessons, mulberry32(randomSeed())),
+  );
+  const save = (results: { id: string; correct: boolean; selectedIndex: number }[]) => {
+    recordLoose(
+      groupByLesson(results, (result) => {
+        const source = queue.find((question) => question.id === result.id);
+        return source ? lessonKey(source.courseId, source.lessonId) : null;
+      }),
+    );
+  };
   const play = useMemo<PlayQuestion[]>(() => queue.map((question) => ({ ...question })), [queue]);
 
   if (queue.length === 0) {
@@ -72,18 +78,8 @@ function ReviewSession({
       <QuizRunner
         quizId={queue.map((question) => question.id).join(",")}
         questions={play}
-        onComplete={(results) => {
-          const groups = new Map<string, typeof results>();
-          for (const result of results) {
-            const source = queue.find((question) => question.id === result.id);
-            if (!source) continue;
-            const key = lessonKey(source.courseId, source.lessonId);
-            const list = groups.get(key) ?? [];
-            list.push(result);
-            groups.set(key, list);
-          }
-          recordLoose([...groups.entries()].map(([key, list]) => ({ lessonKey: key, results: list })));
-        }}
+        onComplete={save}
+        onPartial={save}
       />
     </div>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { CourseScreen } from "@/components/course/course-screen";
+import { ExamSimulation } from "@/components/course/exam-simulation";
 import { MixedQuiz } from "@/components/course/mixed-quiz";
 import { HomeScreen } from "@/components/home/home-screen";
 import { LessonScreen } from "@/components/lesson/lesson-screen";
@@ -9,6 +10,7 @@ import { ReviewScreen } from "@/components/review/review-screen";
 import { useHashPath } from "@/lib/hash-router";
 import type { Catalog } from "@/lib/content";
 import { lessonKey } from "@/lib/progress-logic";
+import { templateTopics } from "@/lib/review-queue";
 
 export function StudyApp({ catalog }: { catalog: Catalog }) {
   const path = useHashPath();
@@ -28,7 +30,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
         }))}
         questions={catalog.courses.flatMap((course) =>
           course.lessons.flatMap((lesson) =>
-            lesson.questions.map((question) => ({
+            [...lesson.questions, ...templateTopics(lesson.id)].map((question) => ({
               id: question.id,
               topic: question.topic,
               lessonKey: lessonKey(course.id, lesson.id),
@@ -63,6 +65,13 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
             })),
           ),
         )}
+        lessons={catalog.courses.flatMap((course) =>
+          course.lessons.map((lesson) => ({
+            courseId: course.id,
+            lessonId: lesson.id,
+            lessonTitle: lesson.title,
+          })),
+        )}
       />
     );
   }
@@ -71,6 +80,18 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
     const course = catalog.courses.find((item) => item.id === parts[1]);
     if (!course) {
       return <Missing title="הקורס לא נמצא" />;
+    }
+    if (parts[2] === "exam") {
+      return (
+        <ExamSimulation
+          courseId={course.id}
+          courseTitle={course.title}
+          lessons={course.lessons.map((lesson) => ({
+            id: lesson.id,
+            questions: lesson.questions.map((question) => ({ ...question, lessonId: lesson.id })),
+          }))}
+        />
+      );
     }
     if (parts[2] === "quiz") {
       return (
