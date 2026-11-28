@@ -19,7 +19,9 @@ npm run validate
 npm run build
 ```
 
-`npm run build` כותב אתר סטטי לתיקייה `out/`. הנתיבים יחסיים, אז אפשר להעלות את תוכן `out/` ל-GitHub Pages גם תחת תת-נתיב כמו `/repo-name/`. הניווט הוא בכתובת עם `#`, ולכן רענון עמוד נשאר באותו מסך. ה-service worker שומר את האפליקציה לשימוש בלי רשת אחרי הביקור הראשון.
+`npm run build` כותב אתר סטטי לתיקייה `out/`. הנתיבים יחסיים, אז האתר עובד גם תחת תת-נתיב כמו `/pinkas/`. הניווט הוא בכתובת עם `#`, ולכן רענון עמוד נשאר באותו מסך. ה-service worker וה-manifest משתמשים בנתיבים יחסיים, כך שההתקנה למסך הבית עובדת מאותו תת-נתיב.
+
+דחיפה ל-`main` ב-GitHub מריצה את `.github/workflows/pages.yml`: בנייה של `out/` ופרסום ל-GitHub Pages. במאגר צריך להפעיל Pages עם המקור GitHub Actions. הכתובת המיועדת היא [https://nenene13022-hue.github.io/pinkas/](https://nenene13022-hue.github.io/pinkas/).
 
 אפשר גם לפתוח את `out/pinkas.html` ישירות מהטלפון או מהמחשב. כל ה-JS, ה-CSS, הגופנים והתוכן כבר בתוך הקובץ, בלי תיקיית `_next`.
 
