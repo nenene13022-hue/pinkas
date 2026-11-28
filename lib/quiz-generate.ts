@@ -3,9 +3,8 @@ import type { SessionQuestion } from "./quiz-session.ts";
 
 /**
  * Fixed booklet numbers stay in the lesson summary. Practice only receives
- * these templates. Example 7's choice letter differs between the lecture
- * transcript (ג) and the corrected handout key (ב); the template asks for the
- * quantities, not the letter.
+ * these templates. Example 7's answer is choice ג; the template asks for
+ * the quantities, not the letter.
  */
 
 type Draft = {
