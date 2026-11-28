@@ -3,7 +3,7 @@ import test from "node:test";
 import { markAnswered, markShown, parseSeen } from "../lib/quiz-history.ts";
 import { buildPracticeSession } from "../lib/quiz-practice.ts";
 import { mulberry32 } from "../lib/rng.ts";
-import { practiceOrder, type SessionQuestion } from "../lib/quiz-session.ts";
+import { practiceOrder, shuffleChoices, type SessionQuestion } from "../lib/quiz-session.ts";
 
 function question(id: string, lessonId = "national-accounts"): SessionQuestion {
   return {
@@ -37,51 +37,40 @@ test("after everything was answered correctly, the oldest comes first", () => {
   assert.equal(practiceOrder(bank, seen, mulberry32(2))[0].id, "old");
 });
 
-test("two practice sessions draw different questions", () => {
-  const bank = Array.from({ length: 40 }, (_, index) => question(`bank-${index}`));
-  const first = buildPracticeSession({
-    bank,
-    seen: {},
-    rng: mulberry32(11),
-    bankPerLesson: 8,
-    generatedCount: 4,
-  });
-  const second = buildPracticeSession({
-    bank,
-    seen: {},
-    rng: mulberry32(29),
-    bankPerLesson: 8,
-    generatedCount: 4,
-  });
-  assert.equal(first.length, 12);
-  assert.equal(second.length, 12);
-  assert.ok(first.some((item) => item.id.startsWith("l1-")));
-  assert.notDeepEqual(
-    first.map((item) => item.prompt),
-    second.map((item) => item.prompt),
+test("two practice sessions draw the same kinds of questions with different numbers", () => {
+  const first = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(11), perLesson: 10 });
+  const second = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(29), perLesson: 10 });
+  assert.equal(first.length, 10);
+  assert.deepEqual(
+    first.map((item) => item.id).sort(),
+    second.map((item) => item.id).sort(),
   );
-  for (const item of first) {
-    assert.equal(item.choices[item.answer].length > 0, true);
-    assert.equal(new Set(item.choices).size, item.choices.length);
-  }
+  assert.notDeepEqual(
+    first.map((item) => item.prompt).sort(),
+    second.map((item) => item.prompt).sort(),
+  );
 });
 
 test("a mixed session takes questions from both lessons", () => {
-  const bank = [
-    ...Array.from({ length: 10 }, (_, index) => question(`a${index}`, "national-accounts")),
-    ...Array.from({ length: 10 }, (_, index) => question(`b${index}`, "consumption")),
-  ];
   const session = buildPracticeSession({
-    bank,
+    lessonIds: ["national-accounts", "consumption"],
     seen: {},
     rng: mulberry32(5),
-    bankPerLesson: 4,
-    generatedCount: 4,
+    perLesson: 6,
   });
-  assert.ok(session.some((item) => item.lessonId === "national-accounts" && !item.id.startsWith("l")));
-  assert.ok(session.some((item) => item.lessonId === "consumption" && item.id.startsWith("b")));
-  assert.ok(session.some((item) => item.id.startsWith("l1-")));
-  assert.ok(session.some((item) => item.id.startsWith("l2-")));
+  assert.equal(session.length, 12);
+  assert.equal(session.filter((item) => item.lessonId === "national-accounts").length, 6);
+  assert.equal(session.filter((item) => item.lessonId === "consumption").length, 6);
+});
+
+test("a template answered wrong comes back first", () => {
+  const session = buildPracticeSession({
+    lessonIds: ["consumption"],
+    seen: { "l2-transfer": { at: "2026-11-01T00:00:00.000Z", correct: false } },
+    rng: mulberry32(8),
+    perLesson: 1,
+  });
+  assert.equal(session[0].id, "l2-transfer");
 });
 
 test("seen history keeps a wrong answer until it is corrected", () => {
@@ -92,4 +81,9 @@ test("seen history keeps a wrong answer until it is corrected", () => {
   const fixed = markAnswered(again, "q1", true, "2026-11-02T00:02:00.000Z");
   assert.equal(fixed.items.q1.correct, true);
   assert.equal(parseSeen("{").items.q1, undefined);
+});
+
+test("booklet order is kept: shuffling leaves a fixed-order question alone", () => {
+  const fixed = { choices: ["a", "b", "c", "d", "כל התשובות האחרות שגויות"], answer: 4, fixedOrder: true };
+  assert.deepEqual(shuffleChoices(fixed, mulberry32(1)), fixed);
 });

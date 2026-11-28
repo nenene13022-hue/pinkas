@@ -10,6 +10,7 @@ import { ReviewScreen } from "@/components/review/review-screen";
 import { useHashPath } from "@/lib/hash-router";
 import type { Catalog } from "@/lib/content";
 import { lessonKey } from "@/lib/progress-logic";
+import { templateIds } from "@/lib/quiz-generate";
 import { templateTopics } from "@/lib/review-queue";
 
 export function StudyApp({ catalog }: { catalog: Catalog }) {
@@ -30,7 +31,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
         }))}
         questions={catalog.courses.flatMap((course) =>
           course.lessons.flatMap((lesson) =>
-            [...lesson.questions, ...templateTopics(lesson.id)].map((question) => ({
+            templateTopics(lesson.id).map((question) => ({
               id: question.id,
               topic: question.topic,
               lessonKey: lessonKey(course.id, lesson.id),
@@ -55,16 +56,6 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
   if (parts[0] === "review") {
     return (
       <ReviewScreen
-        bank={catalog.courses.flatMap((course) =>
-          course.lessons.flatMap((lesson) =>
-            lesson.questions.map((question) => ({
-              ...question,
-              courseId: course.id,
-              lessonId: lesson.id,
-              lessonTitle: lesson.title,
-            })),
-          ),
-        )}
         lessons={catalog.courses.flatMap((course) =>
           course.lessons.map((lesson) => ({
             courseId: course.id,
@@ -86,10 +77,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
         <ExamSimulation
           courseId={course.id}
           courseTitle={course.title}
-          lessons={course.lessons.map((lesson) => ({
-            id: lesson.id,
-            questions: lesson.questions.map((question) => ({ ...question, lessonId: lesson.id })),
-          }))}
+          lessonIds={course.lessons.map((lesson) => lesson.id)}
         />
       );
     }
@@ -98,7 +86,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
         <MixedQuiz
           courseId={course.id}
           courseTitle={course.title}
-          lessons={course.lessons.map((lesson) => ({ id: lesson.id, questions: lesson.questions }))}
+          lessons={course.lessons.map((lesson) => ({ id: lesson.id }))}
         />
       );
     }
@@ -120,7 +108,6 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
           body={lesson.body}
           cards={lesson.cards}
           formulas={lesson.formulas}
-          questions={lesson.questions}
           nextLesson={next ? { id: next.id, title: next.title, kicker: next.kicker } : null}
         />
       );
@@ -140,7 +127,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
           homework: lesson.homework,
           readMinutes: lesson.readMinutes,
           cards: lesson.cards.length,
-          questions: lesson.questions.length,
+          questions: templateIds(lesson.id).length,
         }))}
       />
     );

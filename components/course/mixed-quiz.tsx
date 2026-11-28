@@ -1,12 +1,10 @@
 "use client";
 
 import { AppLink } from "@/lib/hash-router";
-import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import { useProgress } from "@/components/progress/progress-provider";
-import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
+import { QuizRunner } from "@/components/study/quiz-runner";
 import { groupByLesson, lessonKey } from "@/lib/progress-logic";
-import type { Question } from "@/lib/schemas";
 
 export function MixedQuiz({
   courseId,
@@ -15,16 +13,9 @@ export function MixedQuiz({
 }: {
   courseId: string;
   courseTitle: string;
-  lessons: { id: string; questions: Question[] }[];
+  lessons: { id: string }[];
 }) {
   const { recordMixed, recordLoose } = useProgress();
-  const questions = useMemo<PlayQuestion[]>(
-    () =>
-      lessons.flatMap((lesson) =>
-        lesson.questions.map((question) => ({ ...question, lessonId: lesson.id })),
-      ),
-    [lessons],
-  );
 
   return (
     <div className="space-y-5">
@@ -38,13 +29,12 @@ export function MixedQuiz({
         </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">מבחן מעורב</h1>
         <p className="mt-2 text-muted-foreground">
-          12 שאלות בהגרלה חדשה: מושגים מכל השיעורים, וחישובים עם מספרים חדשים. הציון נשמר בנפרד.
+          12 שאלות מכל השיעורים, בסגנון החוברת ועם מספרים חדשים בכל פעם. הציון נשמר בנפרד.
         </p>
       </header>
       <QuizRunner
         quizId={`${courseId}/mixed`}
-        practice={{ bankPerLesson: 3, generatedCount: 6 }}
-        questions={questions}
+        practice={{ lessonIds: lessons.map((lesson) => lesson.id), perLesson: Math.ceil(12 / Math.max(lessons.length, 1)) }}
         onComplete={(results) => {
           const correct = results.filter((result) => result.correct).length;
           recordMixed(

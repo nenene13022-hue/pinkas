@@ -105,7 +105,7 @@ export function CourseScreen({
                 <span className="mt-3 flex flex-wrap gap-2">
                   <Badge variant="secondary">{lesson.homework}</Badge>
                   <Badge variant="outline">{lesson.cards} כרטיסים</Badge>
-                  <Badge variant="outline">{lesson.questions} שאלות</Badge>
+                  <Badge variant="outline">{lesson.questions} סוגי שאלות</Badge>
                   <Badge variant="outline">{lesson.readMinutes} דק׳ קריאה</Badge>
                 </span>
               </span>

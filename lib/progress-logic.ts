@@ -254,3 +254,17 @@ export function groupByLesson<T extends GradedAnswer>(
   }
   return [...groups.entries()].map(([lessonKey, list]) => ({ lessonKey, results: list }));
 }
+
+/**
+ * Hides answers to questions that no longer exist (an older question bank),
+ * so mistake counts and weak topics only reflect questions that can be practised.
+ * Scores and attempts stay as they were.
+ */
+export function withoutStale(state: ProgressState, live: ReadonlySet<string>): ProgressState {
+  const lessons: Record<string, LessonRecord> = {};
+  for (const [key, record] of Object.entries(state.lessons)) {
+    const questions = Object.fromEntries(Object.entries(record.questions).filter(([id]) => live.has(id)));
+    lessons[key] = { ...record, questions };
+  }
+  return { ...state, lessons };
+}

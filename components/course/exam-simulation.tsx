@@ -6,12 +6,12 @@ import { AppLink } from "@/lib/hash-router";
 import { Button } from "@/components/ui/button";
 import { useProgress } from "@/components/progress/progress-provider";
 import { ProgressRing } from "@/components/study/progress-ring";
-import { MixedText, type PlayQuestion } from "@/components/study/quiz-runner";
+import { Explanation, MixedText, promptSize } from "@/components/study/quiz-runner";
 import { looksLikeFormula } from "@/lib/formula";
 import { groupByLesson, lessonKey } from "@/lib/progress-logic";
 import { markAnswered, parseSeen, SEEN_KEY } from "@/lib/quiz-history";
-import { shuffleWith, mulberry32, randomSeed } from "@/lib/rng";
-import { shuffleChoices, type SessionQuestion } from "@/lib/quiz-session";
+import { mulberry32, randomSeed } from "@/lib/rng";
+import type { SessionQuestion } from "@/lib/quiz-session";
 import { buildExam, EXAM, examPassed } from "@/lib/study-plan";
 import { cn } from "@/lib/utils";
 
@@ -61,11 +61,11 @@ const subscribeNothing = () => () => {};
 export function ExamSimulation({
   courseId,
   courseTitle,
-  lessons,
+  lessonIds,
 }: {
   courseId: string;
   courseTitle: string;
-  lessons: { id: string; questions: PlayQuestion[] }[];
+  lessonIds: string[];
 }) {
   const isClient = useSyncExternalStore(subscribeNothing, () => true, () => false);
   return (
@@ -78,7 +78,7 @@ export function ExamSimulation({
         <h1 className="mt-3 text-3xl font-bold tracking-tight">סימולציית מבחן</h1>
       </header>
       {isClient ? (
-        <ExamBody courseId={courseId} lessons={lessons} />
+        <ExamBody courseId={courseId} lessonIds={lessonIds} />
       ) : (
         <p className="text-muted-foreground">טוען…</p>
       )}
@@ -86,7 +86,7 @@ export function ExamSimulation({
   );
 }
 
-function ExamBody({ courseId, lessons }: { courseId: string; lessons: { id: string; questions: PlayQuestion[] }[] }) {
+function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string[] }) {
   const { recordMixed, state: progress } = useProgress();
   const [exam, setExam] = useState<ExamState | null>(() => load(courseId));
   const [now, setNow] = useState(() => Date.now());
@@ -103,10 +103,13 @@ function ExamBody({ courseId, lessons }: { courseId: string; lessons: { id: stri
 
   function start() {
     const rng = mulberry32(randomSeed());
-    const bank = lessons.flatMap((lesson) => lesson.questions.map((question) => ({ ...question, lessonId: lesson.id })));
-    const seen = parseSeen((() => { try { return localStorage.getItem(SEEN_KEY); } catch { return null; } })());
-    let deck = buildExam(bank, seen.items, rng);
-    if (deck.length < EXAM.questions) deck = shuffleWith(bank, rng).slice(0, EXAM.questions).map((q) => shuffleChoices(q, rng));
+    let raw: string | null = null;
+    try {
+      raw = localStorage.getItem(SEEN_KEY);
+    } catch {
+      // Without history the draw is simply unordered.
+    }
+    const deck = buildExam(lessonIds, parseSeen(raw).items, rng);
     const startedAt = Date.now();
     setNow(startedAt);
     setConfirming(false);
@@ -182,15 +185,14 @@ function ExamBody({ courseId, lessons }: { courseId: string; lessons: { id: stri
         <div className="rounded-3xl border bg-card p-5 shadow-soft">
           <h2 className="text-xl font-bold">כמו ביום המבחן</h2>
           <ul className="mt-3 list-disc space-y-1.5 ps-5 leading-relaxed">
-            <li>{EXAM.questions} שאלות אמריקאיות, חצי מושגים וחצי חישובים עם מספרים חדשים.</li>
+            <li>{EXAM.questions} שאלות אמריקאיות בסגנון החוברת, מכל השיעורים, עם מספרים חדשים בכל מבחן.</li>
             <li>שעתיים וחצי. בסוף הזמן המבחן מוגש לבד.</li>
             <li>אין הסברים באמצע. אפשר לדלג, לחזור ולשנות תשובה, ולסמן שאלה בדגל.</li>
             <li>עוברים עם {EXAM.passCorrect} תשובות נכונות מתוך {EXAM.questions}, כלומר ציון 60.</li>
             <li>בלי חומר פתוח ובלי דף נוסחאות. רק מחשבון.</li>
           </ul>
           <p className="mt-3 text-sm text-muted-foreground">
-            במבחן האמיתי יש 5 תשובות לכל שאלה. כאן יש 5 בשאלות החישוב שיש להן מספיק מסיחים, ו-4 עד 5 בשאלות המושגים, לפי המאגר.
-            המבחן נשמר במכשיר, אז אפשר לסגור את הדפדפן ולחזור אליו. השעון ממשיך לרוץ.
+            לכל שאלה 5 תשובות, כמו במבחן האמיתי. המבחן נשמר במכשיר, אז אפשר לסגור את הדפדפן ולחזור אליו. השעון ממשיך לרוץ.
           </p>
           <Button type="button" className="mt-5 h-12 w-full text-base sm:w-auto sm:px-8" onClick={start}>
             <Clock />
@@ -297,7 +299,7 @@ function ExamBody({ courseId, lessons }: { courseId: string; lessons: { id: stri
             {exam.flags[index] ? "מסומנת" : "לסמן לחזרה"}
           </button>
         </div>
-        <h2 className="mt-2 text-xl font-bold leading-snug tracking-tight">
+        <h2 className={cn("mt-2 tracking-tight", promptSize(question.prompt))}>
           <MixedText text={question.prompt} block />
         </h2>
         <div className="mt-4 grid gap-2.5" role="radiogroup" aria-label="תשובות">
@@ -427,9 +429,7 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
                 </p>
               ) : null}
               <p className="mt-1 text-sm text-success">התשובה הנכונה: {question.choices[question.answer]}</p>
-              <p className="mt-2 text-sm leading-relaxed">
-                <MixedText text={question.explanation} />
-              </p>
+              <Explanation text={question.explanation} className="mt-2 text-sm leading-relaxed" />
             </li>
           ))}
         </ol>
