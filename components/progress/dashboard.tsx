@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { useState } from "react";
 import { CalendarDays, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -77,7 +77,7 @@ export function Dashboard({
       <section className="space-y-3">
         <h2 className="text-lg font-bold">לפי שיעור</h2>
         {lessonRows.map(({ course, lesson, stats }) => (
-          <Link
+          <AppLink
             key={lesson.id}
             href={`/course/${course.id}/lesson/${lesson.id}`}
             className="flex items-center gap-4 rounded-3xl border bg-card p-4 shadow-soft"
@@ -95,7 +95,7 @@ export function Dashboard({
                 {stats.missed > 0 ? ` · ${stats.missed} טעויות פתוחות` : ""}
               </span>
             </span>
-          </Link>
+          </AppLink>
         ))}
       </section>
 
@@ -103,9 +103,9 @@ export function Dashboard({
         <div className="flex items-end justify-between gap-3">
           <h2 className="text-lg font-bold">נושאים לחזק</h2>
           {topics.length > 0 ? (
-            <Link href="/review" className="text-sm font-medium text-primary">
+            <AppLink href="/review" className="text-sm font-medium text-primary">
               לתרגל את הטעויות
-            </Link>
+            </AppLink>
           ) : null}
         </div>
         {topics.length === 0 ? (

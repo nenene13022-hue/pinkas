@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { useMemo } from "react";
 import { BookOpenText, ChevronLeft, Layers, ListChecks } from "lucide-react";
 import { MarkdownView } from "@/components/markdown/markdown-view";
@@ -47,13 +47,13 @@ export function LessonScreen({
   return (
     <div className="space-y-5">
       <header>
-        <Link
+        <AppLink
           href={`/course/${courseId}`}
           className="inline-flex items-center gap-1 text-sm font-medium text-primary"
         >
           <ChevronLeft className="size-4 rotate-180" aria-hidden />
           {courseTitle}
-        </Link>
+        </AppLink>
         <p className="mt-3 text-sm font-semibold text-primary">
           {kicker} · {homework}
         </p>
@@ -84,7 +84,7 @@ export function LessonScreen({
         <TabsContent value="summary" keepMounted className="pt-4">
           <MarkdownView source={body} />
           {nextLesson ? (
-            <Link
+            <AppLink
               href={`/course/${courseId}/lesson/${nextLesson.id}`}
               className="mt-8 flex items-center justify-between rounded-3xl border bg-card p-5 shadow-soft"
             >
@@ -95,7 +95,7 @@ export function LessonScreen({
                 </span>
               </span>
               <ChevronLeft className="size-5" aria-hidden />
-            </Link>
+            </AppLink>
           ) : null}
         </TabsContent>
 

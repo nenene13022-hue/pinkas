@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { ArrowLeft, BookOpen, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useProgress } from "@/components/progress/progress-provider";
@@ -72,7 +72,7 @@ export function HomeScreen({
       </header>
 
       {current && resumeLesson ? (
-        <Link
+        <AppLink
           href={`/course/${current.id}/lesson/${resumeLesson.id}`}
           className="animate-rise flex items-center gap-4 rounded-3xl bg-primary p-5 text-primary-foreground shadow-soft transition hover:bg-primary/90"
         >
@@ -83,7 +83,7 @@ export function HomeScreen({
             <p className="mt-1 text-sm text-primary-foreground/80">{resumeLesson.kicker}</p>
           </div>
           <ArrowLeft className="size-5 shrink-0" aria-hidden />
-        </Link>
+        </AppLink>
       ) : null}
 
       <section className="space-y-3">
@@ -91,7 +91,7 @@ export function HomeScreen({
         {courses.map((course) => {
           const average = courseAverage(course, state);
           return (
-            <Link
+            <AppLink
               key={course.id}
               href={`/course/${course.id}`}
               className="block rounded-3xl border bg-card p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-primary/30"
@@ -126,7 +126,7 @@ export function HomeScreen({
                   </li>
                 ))}
               </ul>
-            </Link>
+            </AppLink>
           );
         })}
 

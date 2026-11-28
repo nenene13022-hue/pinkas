@@ -54,4 +54,4 @@ const consumption = fs.readFileSync(
   "utf8",
 );
 assert.ok(consumption.includes("100 + 0.7"));
-assert.ok(consumption.includes("Y - Tn - Sb"));
+assert.ok(consumption.includes("Y_d = Y - TN - SB"));

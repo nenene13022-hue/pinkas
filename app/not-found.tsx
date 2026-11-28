@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { buttonVariants } from "@/components/ui/button";
 
 export default function NotFound() {
@@ -7,9 +7,9 @@ export default function NotFound() {
       <p className="text-sm font-semibold text-primary">404</p>
       <h1 className="mt-2 text-3xl font-bold">העמוד הזה לא במחברת</h1>
       <p className="mt-2 text-muted-foreground">הקורס או השיעור לא נמצאו. אפשר לחזור לרשימת הקורסים.</p>
-      <Link href="/" className={`${buttonVariants()} mt-6 inline-flex h-11 px-4`}>
+      <AppLink href="/" className={`${buttonVariants()} mt-6 inline-flex h-11 px-4`}>
         אל דף הבית
-      </Link>
+      </AppLink>
     </div>
   );
 }

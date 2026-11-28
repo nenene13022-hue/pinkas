@@ -5,8 +5,10 @@ import { useEffect } from "react";
 export function RegisterServiceWorker() {
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
-    navigator.serviceWorker.register("/sw.js").catch(() => {
-      // Installation is optional. The app still works as a normal site.
+    const scriptUrl = new URL("sw.js", document.baseURI);
+    const scope = new URL("./", document.baseURI);
+    navigator.serviceWorker.register(scriptUrl, { scope: scope.href }).catch(() => {
+      // Installation is optional. The pages still open without a worker.
     });
   }, []);
   return null;

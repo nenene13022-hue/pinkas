@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { ChevronLeft, Shuffle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -41,10 +41,10 @@ export function CourseScreen({
   return (
     <div className="space-y-6">
       <header>
-        <Link href="/" className="inline-flex items-center gap-1 text-sm font-medium text-primary">
+        <AppLink href="/" className="inline-flex items-center gap-1 text-sm font-medium text-primary">
           <ChevronLeft className="size-4 rotate-180" aria-hidden />
           כל הקורסים
-        </Link>
+        </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">{title}</h1>
         <p className="mt-1 text-muted-foreground">
           {lecturer} · {institution}
@@ -52,7 +52,7 @@ export function CourseScreen({
         <p className="mt-3 max-w-2xl text-pretty leading-relaxed">{blurb}</p>
       </header>
 
-      <Link
+      <AppLink
         href={`/course/${courseId}/quiz`}
         className="flex items-center gap-4 rounded-3xl border bg-card p-5 shadow-soft transition hover:border-primary/30"
       >
@@ -67,14 +67,14 @@ export function CourseScreen({
           </span>
         </span>
         <ProgressRing value={mixed ? mixed.bestScore : null} size={62} stroke={6} />
-      </Link>
+      </AppLink>
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">השיעורים</h2>
         {lessons.map((lesson) => {
           const stats = state ? lessonStats(state, lessonKey(courseId, lesson.id)) : null;
           return (
-            <Link
+            <AppLink
               key={lesson.id}
               href={`/course/${courseId}/lesson/${lesson.id}`}
               className="flex items-center gap-4 rounded-3xl border bg-card p-5 shadow-soft transition hover:-translate-y-0.5 hover:border-primary/30"
@@ -91,14 +91,14 @@ export function CourseScreen({
                   <Badge variant="outline">{lesson.readMinutes} דק׳ קריאה</Badge>
                 </span>
               </span>
-            </Link>
+            </AppLink>
           );
         })}
       </section>
 
-      <Link href="/review" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}>
+      <AppLink href="/review" className={cn(buttonVariants({ variant: "outline" }), "h-11 px-4")}>
         חזרה על הטעויות
-      </Link>
+      </AppLink>
     </div>
   );
 }

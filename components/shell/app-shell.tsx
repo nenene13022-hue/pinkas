@@ -1,7 +1,6 @@
 "use client";
 
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { AppLink, useHashPath } from "@/lib/hash-router";
 import { Suspense } from "react";
 import { ChartColumn, CircleAlert, House } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
@@ -40,7 +39,7 @@ function NavLinks({ pathname }: { pathname: string }) {
         const active = pathname ? item.match(pathname) : false;
         const Icon = item.icon;
         return (
-          <Link
+          <AppLink
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
@@ -59,7 +58,7 @@ function NavLinks({ pathname }: { pathname: string }) {
               ) : null}
             </span>
             {item.label}
-          </Link>
+          </AppLink>
         );
       })}
     </>
@@ -67,7 +66,7 @@ function NavLinks({ pathname }: { pathname: string }) {
 }
 
 function ActiveNav({ variant }: { variant: "side" | "bottom" }) {
-  const pathname = usePathname();
+  const pathname = useHashPath();
   if (variant === "side") {
     return (
       <nav className="mt-8 flex flex-col gap-1" aria-label="ראשי">
@@ -98,10 +97,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         דלג לתוכן
       </a>
       <aside className="fixed inset-y-0 start-0 z-30 hidden w-64 flex-col border-e bg-sidebar/90 px-4 py-6 backdrop-blur-md md:flex">
-        <Link href="/" className="rounded-2xl px-2 py-1">
+        <AppLink href="/" className="rounded-2xl px-2 py-1">
           <p className="text-xs font-semibold text-primary">מסלול סוכן ביטוח רב-תחומי</p>
           <p className="text-2xl font-bold tracking-tight">פנקס</p>
-        </Link>
+        </AppLink>
         <Suspense fallback={<nav className="mt-8 h-36" aria-hidden />}>
           <ActiveNav variant="side" />
         </Suspense>
@@ -113,9 +112,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <div className="md:ps-64">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b bg-background/80 px-4 py-3 backdrop-blur-md md:hidden">
-          <Link href="/" className="text-lg font-bold tracking-tight">
+          <AppLink href="/" className="text-lg font-bold tracking-tight">
             פנקס
-          </Link>
+          </AppLink>
           <ThemeToggle />
         </header>
         <main id="content" className="mx-auto w-full max-w-lg px-4 pb-32 pt-5 md:max-w-3xl md:px-8 md:pb-16 md:pt-8">

@@ -1,7 +1,13 @@
-const CACHE = "pinkas-v1";
+const CACHE = "pinkas-v3";
+const PRECACHE = ["./index.html", "./", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(self.skipWaiting());
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE))
+      .then(() => self.skipWaiting()),
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -22,7 +28,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetch(request)
       .then((response) => {
-        if (response.ok && (request.mode === "navigate" || url.pathname.startsWith("/icons/") || url.pathname.endsWith(".webmanifest"))) {
+        if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE).then((cache) => cache.put(request, copy));
         }
@@ -32,13 +38,9 @@ self.addEventListener("fetch", (event) => {
         const cached = await caches.match(request);
         if (cached) return cached;
         if (request.mode === "navigate") {
-          const home = await caches.match("/");
-          if (home) return home;
+          return (await caches.match("./index.html")) || (await caches.match("./")) || Response.error();
         }
-        return new Response("פנקס לא זמין בלי רשת כרגע.", {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        });
+        return Response.error();
       }),
   );
 });

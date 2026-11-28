@@ -49,7 +49,6 @@ function assertUnique(courses: Course[]) {
 }
 
 export async function getCatalog(): Promise<Catalog> {
-  "use cache";
   const coursesDir = path.join(contentRoot, "courses");
   const dirs = fs
     .readdirSync(coursesDir, { withFileTypes: true })

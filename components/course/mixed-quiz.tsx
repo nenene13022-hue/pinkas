@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { AppLink } from "@/lib/hash-router";
 import { useMemo } from "react";
 import { ChevronRight } from "lucide-react";
 import { useProgress } from "@/components/progress/progress-provider";
@@ -29,13 +29,13 @@ export function MixedQuiz({
   return (
     <div className="space-y-5">
       <header>
-        <Link
+        <AppLink
           href={`/course/${courseId}`}
           className="inline-flex items-center gap-1 text-sm font-medium text-primary"
         >
           <ChevronRight className="size-4" aria-hidden />
           {courseTitle}
-        </Link>
+        </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">מבחן מעורב</h1>
         <p className="mt-2 text-muted-foreground">
           עשר שאלות מכל שיעור, בהגרלה חדשה בכל ניסיון. הציון נשמר בנפרד, והתשובות מעדכנות את רשימת הטעויות.
