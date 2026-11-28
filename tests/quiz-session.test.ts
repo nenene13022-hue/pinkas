@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { markAnswered, markShown, parseSeen } from "../lib/quiz-history.ts";
 import { buildPracticeSession } from "../lib/quiz-practice.ts";
+import { templateIds } from "../lib/quiz-generate.ts";
 import { mulberry32 } from "../lib/rng.ts";
 import { practiceOrder, shuffleChoices, type SessionQuestion } from "../lib/quiz-session.ts";
 
@@ -38,9 +39,10 @@ test("after everything was answered correctly, the oldest comes first", () => {
 });
 
 test("two practice sessions draw the same kinds of questions with different numbers", () => {
-  const first = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(11), perLesson: 10 });
-  const second = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(29), perLesson: 10 });
-  assert.equal(first.length, 10);
+  const all = templateIds("national-accounts").length;
+  const first = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(11), perLesson: all });
+  const second = buildPracticeSession({ lessonIds: ["national-accounts"], seen: {}, rng: mulberry32(29), perLesson: all });
+  assert.equal(first.length, all);
   assert.deepEqual(
     first.map((item) => item.id).sort(),
     second.map((item) => item.id).sort(),
