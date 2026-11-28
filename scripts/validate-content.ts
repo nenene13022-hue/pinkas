@@ -42,7 +42,7 @@ for (const courseDir of courses) {
       JSON.parse(fs.readFileSync(path.join(lessonBase, "quiz.json"), "utf8")),
     );
     assert.ok(cards.length >= 15, `${lesson.id} cards: ${cards.length}`);
-    assert.ok(questions.length >= 50, `${lesson.id} questions: ${questions.length}`);
+    assert.ok(questions.length >= 30, `${lesson.id} questions: ${questions.length}`);
     assert.equal(
       questions.filter((question) => question.calc).length,
       0,

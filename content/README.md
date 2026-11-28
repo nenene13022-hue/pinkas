@@ -17,7 +17,7 @@ The app reads `content/` at build time. You do not need to change application co
 | `summary.md` | הסיכום. נוסחאות בתוך `$$ ... $$` |
 | `flashcards.json` | מערך כרטיסיות, לפחות 15 |
 | `formulas.json` | דף נוסחאות: כותרת, ביטוי והערה |
-| `quiz.json` | מערך שאלות אמריקאיות, לפחות 50. התרגול בוחר מהן תת-קבוצה חדשה בכל פעם |
+| `quiz.json` | שאלות מושגיות, בלי המספרים המקוריים של הדוגמאות. חישובים נוצרים מחדש בכל תרגול |
 
 `lesson.json`:
 

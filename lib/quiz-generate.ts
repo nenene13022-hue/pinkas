@@ -776,6 +776,60 @@ function transfer(rng: Rng): SessionQuestion {
   });
 }
 
+function usedGood(rng: Rng): SessionQuestion {
+  return attempt(rng, (draw) => {
+    const first = hundreds(draw, [150000, 180000, 200000, 250000]);
+    const second = hundreds(draw, [80000, 100000, 120000, 150000]);
+    if (second >= first) return null;
+    return draft({
+      id: "l2-used",
+      lessonId: "consumption",
+      topic: "מוצר משומש",
+      prompt: `רכב נמכר מהניילון ב־${money(first)} ואחר כך ב־${money(second)}. כמה נכנס לצריכה?`,
+      correct: money(first),
+      distractors: [money(first + second), money(second), money(first - second), money(second * 2)],
+      explanation: `רק המכירה הראשונה, מהניילון, נספרת: ${money(first)}. המכירה המשומשת ב־${money(second)} לא נכנסת שוב.`,
+    });
+  });
+}
+
+function flatConsumption(rng: Rng): SessionQuestion {
+  const consumption = hundreds(rng, [8000, 10000, 12000]);
+  const first = hundreds(rng, [5000, 6000, 7000]);
+  const second = first + hundreds(rng, [2000, 3000, 4000]);
+  return draft({
+    id: "l2-flat",
+    lessonId: "consumption",
+    topic: "צריכה שלא זזה",
+    prompt: `הצריכה נשארה ${money(consumption)} כשההכנסה עלתה מ־${money(first)} ל־${money(second)}. מה פסול בדוגמה הזו?`,
+    correct: "עלייה בהכנסה לא יכולה להשאיר את הצריכה בלי לעלות",
+    distractors: [
+      "אפשר לצרוך יותר מההכנסה, ולכן הדוגמה תקינה",
+      "MPC יכול להיות 0 בפונקציה ליניארית",
+      "APC גדול מ־1 הוא מה שפסול כאן",
+      "החיסכון חייב לקטון",
+    ],
+    explanation: `ΔC = 0 כש־ΔYd = ${money(second - first)}, כלומר MPC = 0. נטייה שולית תמיד חיובית, ולכן הצריכה חייבת לעלות. APC יכול להיות גדול מ־1, וזה לא הפגם כאן.`,
+  });
+}
+
+function incomeDrop(rng: Rng): SessionQuestion {
+  const low = hundreds(rng, [100, 200, 400]);
+  const high = low * 2;
+  const tenths = pick([6, 7, 8], rng);
+  const highC = (high * 8) / 10;
+  const lowC = highC - (low * tenths) / 10;
+  return draft({
+    id: "l2-drop",
+    lessonId: "consumption",
+    topic: "ירידת הכנסה",
+    prompt: `Yd יורדת מ־${money(high)} ל־${money(low)}, ו־C יורדת מ־${money(highC)} ל־${money(lowC)}. מהו MPC?`,
+    correct: decimal(tenths),
+    distractors: [decimal(-tenths), decimal(10 - tenths), decimal(8), "1"],
+    explanation: `ΔYd = ${money(-low)} ו־ΔC = ${money(lowC - highC)}. מינוס חלקי מינוס הוא פלוס, ולכן MPC = ${decimal(tenths)}.`,
+  });
+}
+
 function reviewReports(rng: Rng): SessionQuestion {
   return attempt(rng, (draw) => {
     const government = hundreds(draw, [2000, 3000, 3300, 4000]);
@@ -842,6 +896,9 @@ const lessonTwo = [
   arrowTable,
   decreasingSlice,
   transfer,
+  usedGood,
+  flatConsumption,
+  incomeDrop,
   reviewReports,
 ];
 

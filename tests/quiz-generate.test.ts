@@ -205,6 +205,24 @@ function check(question: SessionQuestion) {
       assert.ok(rich >= 0.4 && poor <= 0.9 && poor > rich);
       break;
     }
+    case "l2-used": {
+      const [first, second] = n;
+      near(answer[0], first, question.id);
+      assert.ok(second < first);
+      break;
+    }
+    case "l2-flat": {
+      const [consumption, first, second] = n;
+      assert.ok(second > first);
+      assert.equal(correct, "עלייה בהכנסה לא יכולה להשאיר את הצריכה בלי לעלות");
+      assert.ok(consumption > 0);
+      break;
+    }
+    case "l2-drop": {
+      const [high, low, highC, lowC] = n;
+      near(answer[0], (lowC - highC) / (low - high), question.id);
+      break;
+    }
     case "l2-review-reports": {
       const [government, personal, business, deficit, disposable, investment, direct, net] = n;
       const consumption = disposable - personal;
