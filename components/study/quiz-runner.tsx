@@ -1,0 +1,299 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { Check, RotateCcw, X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { ProgressRing } from "@/components/study/progress-ring";
+import { looksLikeFormula } from "@/lib/formula";
+import type { Question } from "@/lib/schemas";
+import { cn } from "@/lib/utils";
+
+const letters = ["א", "ב", "ג", "ד", "ה"];
+const formulaRun = /[A-Za-z][A-Za-z0-9\s,.=+\-−×/()]{4,}/;
+
+function MixedText({ text, block = false }: { text: string; block?: boolean }) {
+  const match = block ? formulaRun.exec(text) : null;
+  if (match && match.index !== undefined && match[0].trim().length > 12) {
+    const before = text.slice(0, match.index).trim();
+    const equation = match[0].trim().replace(/[.,;:]+$/, "");
+    const after = text
+      .slice(match.index + match[0].length)
+      .replace(/^[.\s]+/, "")
+      .trim();
+    return (
+      <>
+        {before ? <span className="block">{before}</span> : null}
+        <span
+          dir="ltr"
+          className="my-3 block rounded-2xl bg-background/70 px-3 py-2 text-center text-[1.05rem] font-semibold leading-relaxed"
+        >
+          {equation}
+        </span>
+        {after ? <span className="block">{isolate(after)}</span> : null}
+      </>
+    );
+  }
+  return <>{isolate(text)}</>;
+}
+
+function isolate(text: string) {
+  const parts = text.split(/([A-Za-z][A-Za-z0-9.%≈\s=+×\-−/,()]*)/g).filter((part) => part !== "");
+  return parts.map((part, index) =>
+    /[A-Za-z]/.test(part) ? (
+      <bdi key={index} dir="ltr">
+        {part}
+      </bdi>
+    ) : (
+      <span key={index}>{part}</span>
+    ),
+  );
+}
+
+export type PlayQuestion = Question & {
+  lessonId: string;
+};
+
+type Result = {
+  id: string;
+  lessonId: string;
+  correct: boolean;
+  selectedIndex: number;
+};
+
+function shuffle<T>(items: T[]) {
+  const copy = [...items];
+  for (let index = copy.length - 1; index > 0; index -= 1) {
+    const swap = Math.floor(Math.random() * (index + 1));
+    [copy[index], copy[swap]] = [copy[swap], copy[index]];
+  }
+  return copy;
+}
+
+function buildDeck(items: PlayQuestion[], perLesson?: number) {
+  if (!perLesson) return shuffle(items);
+  const groups = new Map<string, PlayQuestion[]>();
+  for (const item of items) {
+    const group = groups.get(item.lessonId) ?? [];
+    group.push(item);
+    groups.set(item.lessonId, group);
+  }
+  const picked = [...groups.values()].flatMap((group) => shuffle(group).slice(0, perLesson));
+  return shuffle(picked);
+}
+
+function tone(score: number) {
+  if (score === 100) return "נקי. אפשר להמשיך הלאה.";
+  if (score >= 80) return "שליטה טובה. שווה עוד מבט על מה שפספסת.";
+  if (score >= 60) return "בכיוון. הטעויות כבר שמורות לחזרה.";
+  return "זה בדיוק השלב ללמוד. הסיכום פתוח, והטעויות מחכות.";
+}
+
+function clientOnly() {
+  return true;
+}
+
+function serverOnly() {
+  return false;
+}
+
+function subscribeToNothing() {
+  return () => {};
+}
+
+export function QuizRunner({
+  quizId,
+  questions,
+  perLesson,
+  onComplete,
+}: {
+  quizId: string;
+  questions: PlayQuestion[];
+  perLesson?: number;
+  onComplete: (results: Result[]) => void;
+}) {
+  const [round, setRound] = useState(0);
+  const isClient = useSyncExternalStore(subscribeToNothing, clientOnly, serverOnly);
+  if (!isClient) {
+    return <p className="text-muted-foreground">מכין את השאלות…</p>;
+  }
+  return (
+    <QuizAttempt
+      key={`${quizId}:${round}`}
+      questions={questions}
+      perLesson={perLesson}
+      onComplete={onComplete}
+      onRetry={() => setRound((value) => value + 1)}
+    />
+  );
+}
+
+function QuizAttempt({
+  questions,
+  perLesson,
+  onComplete,
+  onRetry,
+}: {
+  questions: PlayQuestion[];
+  perLesson?: number;
+  onComplete: (results: Result[]) => void;
+  onRetry: () => void;
+}) {
+  const deck = useMemo(() => buildDeck(questions, perLesson), [questions, perLesson]);
+  const saved = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const explainRef = useRef<HTMLDivElement>(null);
+  const [index, setIndex] = useState(0);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [results, setResults] = useState<Result[]>([]);
+
+  useEffect(() => {
+    if (selected === null) return;
+    explainRef.current?.scrollIntoView({ block: "end" });
+  }, [selected, index]);
+
+  const total = deck.length;
+  const question = deck[index];
+  const finished = index >= total;
+  const locked = selected !== null;
+
+  function choose(choice: number) {
+    if (!question || locked) return;
+    setSelected(choice);
+    setResults((current) => [
+      ...current,
+      {
+        id: question.id,
+        lessonId: question.lessonId,
+        correct: choice === question.answer,
+        selectedIndex: choice,
+      },
+    ]);
+  }
+
+  function next() {
+    if (index + 1 >= total) {
+      if (!saved.current) {
+        saved.current = true;
+        onComplete(results);
+      }
+    }
+    setSelected(null);
+    setIndex((current) => current + 1);
+    requestAnimationFrame(() => headingRef.current?.focus());
+  }
+
+  if (finished) {
+    const correct = results.filter((result) => result.correct).length;
+    const score = total ? Math.round((correct / total) * 100) : 0;
+    const missed = results.filter((result) => !result.correct);
+    return (
+      <div className="animate-rise space-y-5">
+        <div className="flex flex-col items-center rounded-3xl border bg-card px-6 py-8 text-center shadow-soft">
+          <ProgressRing value={score} size={128} stroke={10} />
+          <h2 className="mt-4 text-2xl font-bold" tabIndex={-1} ref={headingRef}>
+            {correct} תשובות נכונות מתוך {total}
+          </h2>
+          <p className="mt-2 max-w-sm text-muted-foreground">{tone(score)}</p>
+          <Button type="button" className="mt-6 h-12 px-5 text-base" onClick={onRetry}>
+            <RotateCcw />
+            תרגול נוסף
+          </Button>
+        </div>
+        {missed.length > 0 ? (
+          <div className="rounded-3xl border bg-card p-5 shadow-soft">
+            <h3 className="font-bold">מה לדייק</h3>
+            <ul className="mt-3 space-y-3">
+              {missed.map((miss) => {
+                const item = deck.find((entry) => entry.id === miss.id);
+                if (!item) return null;
+                return (
+                  <li key={miss.id} className="rounded-2xl bg-muted/70 p-3 text-sm">
+                    <p className="font-medium">{item.prompt}</p>
+                    <p className="mt-1 text-success">התשובה: {item.choices[item.answer]}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  const correctChoice = question.answer;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between gap-3 text-sm text-muted-foreground">
+        <span>
+          שאלה {index + 1} מתוך {total}
+        </span>
+        <span className="flex items-center gap-2">
+          {question.calc ? <Badge variant="secondary">חישוב</Badge> : null}
+          {question.topic}
+        </span>
+      </div>
+      <Progress value={(index / total) * 100} aria-label="התקדמות במבחן" className="w-full" />
+
+      <div className={cn("rounded-3xl border bg-card p-5 shadow-soft", locked && selected !== correctChoice && "animate-shake")}>
+        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold leading-snug tracking-tight outline-none">
+          <MixedText text={question.prompt} block />
+        </h2>
+        <div className="mt-4 grid gap-2.5" role="group" aria-label="תשובות">
+          {question.choices.map((choice, choiceIndex) => {
+            const isCorrect = choiceIndex === correctChoice;
+            const isSelected = choiceIndex === selected;
+            const formula = looksLikeFormula(choice);
+            return (
+              <button
+                key={choice}
+                type="button"
+                onClick={() => choose(choiceIndex)}
+                aria-pressed={isSelected}
+                className={cn(
+                  "flex min-h-14 items-center gap-3 rounded-2xl border bg-background px-3 py-3 text-start transition-colors",
+                  "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                  !locked && "hover:border-primary/40 hover:bg-accent",
+                  locked && isCorrect && "border-success bg-success/10",
+                  locked && isSelected && !isCorrect && "border-destructive bg-destructive/10",
+                  locked && !isCorrect && !isSelected && "opacity-60",
+                  locked && "pointer-events-none",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-8 shrink-0 place-items-center rounded-full border text-sm font-bold",
+                    locked && isCorrect && "border-success bg-success text-white",
+                    locked && isSelected && !isCorrect && "border-destructive bg-destructive text-white",
+                  )}
+                  aria-hidden
+                >
+                  {locked && isCorrect ? <Check className="size-4" /> : null}
+                  {locked && isSelected && !isCorrect ? <X className="size-4" /> : null}
+                  {!(locked && (isCorrect || isSelected)) ? letters[choiceIndex] : null}
+                </span>
+                <span dir={formula ? "ltr" : undefined} className={cn("text-base", formula && "text-left")}>
+                  {choice}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {locked ? (
+        <div ref={explainRef} className="animate-rise scroll-mb-28 rounded-3xl border bg-formula p-5" role="status">
+          <p className="font-bold">{selected === correctChoice ? "נכון" : "לא הפעם"}</p>
+          <div className="mt-1 leading-relaxed">
+            <MixedText text={question.explanation} />
+          </div>
+          <Button type="button" className="mt-4 h-12 w-full text-base" onClick={next}>
+            {index + 1 === total ? "לסיום" : "השאלה הבאה"}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

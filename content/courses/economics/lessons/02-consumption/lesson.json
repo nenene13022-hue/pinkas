@@ -1,0 +1,9 @@
+{
+  "id": "consumption",
+  "order": 2,
+  "title": "צריכה פרטית וחיסכון",
+  "kicker": "שיעור 2",
+  "readMinutes": 16,
+  "homework": "תרגיל 2 ותרגיל מסכם 1",
+  "summary": "פונקציית הצריכה C = 100 + 0.7Yd, הנטיות APC/APS ו-MPC/MPS, ומדד ג'יני."
+}
