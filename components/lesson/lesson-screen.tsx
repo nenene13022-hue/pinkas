@@ -1,16 +1,15 @@
 "use client";
 
 import { AppLink } from "@/lib/hash-router";
-import { useMemo } from "react";
 import { BookOpenText, ChevronLeft, Layers, ListChecks, Sigma } from "lucide-react";
 import { FormulaSheet } from "@/components/lesson/formula-sheet";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { useProgress } from "@/components/progress/progress-provider";
 import { FlashcardDeck } from "@/components/study/flashcard-deck";
-import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
+import { QuizRunner } from "@/components/study/quiz-runner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { lessonKey } from "@/lib/progress-logic";
-import type { Flashcard, Formula, Question } from "@/lib/schemas";
+import type { Flashcard, Formula } from "@/lib/schemas";
 
 export function LessonScreen({
   courseId,
@@ -24,7 +23,6 @@ export function LessonScreen({
   body,
   cards,
   formulas,
-  questions,
   nextLesson,
 }: {
   courseId: string;
@@ -38,14 +36,9 @@ export function LessonScreen({
   body: string;
   cards: Flashcard[];
   formulas: Formula[];
-  questions: Question[];
   nextLesson: { id: string; title: string; kicker: string } | null;
 }) {
   const { recordLesson, recordLoose } = useProgress();
-  const playQuestions = useMemo<PlayQuestion[]>(
-    () => questions.map((question) => ({ ...question, lessonId })),
-    [questions, lessonId],
-  );
 
   return (
     <div className="space-y-5">
@@ -116,12 +109,11 @@ export function LessonScreen({
 
         <TabsContent value="quiz" keepMounted className="pt-4">
           <p className="mb-4 text-sm text-muted-foreground">
-            בכל פעם 12 שאלות: מושגים מהמאגר, וחישובים חדשים באותה תבנית. המספרים המקוריים נשארים בסיכום.
+            10 שאלות בסגנון החוברת: נתונים וחמש טענות, אחת נכונה. בכל תרגול המספרים חדשים.
           </p>
           <QuizRunner
             quizId={`${courseId}/${lessonId}`}
-            questions={playQuestions}
-            practice={{ bankPerLesson: 6, generatedCount: 6 }}
+            practice={{ lessonIds: [lessonId], perLesson: 10 }}
             onComplete={(results) => recordLesson(lessonKey(courseId, lessonId), results)}
             onPartial={(results) => recordLoose([{ lessonKey: lessonKey(courseId, lessonId), results }])}
           />

@@ -6,12 +6,10 @@ import {
   flashcardSchema,
   formulaSchema,
   lessonMetaSchema,
-  questionSchema,
   upcomingSchema,
   type Flashcard,
   type Formula,
   type LessonMeta,
-  type Question,
   type UpcomingCourse,
 } from "./schemas";
 
@@ -19,7 +17,6 @@ export type Lesson = LessonMeta & {
   body: string;
   cards: Flashcard[];
   formulas: Formula[];
-  questions: Question[];
 };
 
 export type Course = z.infer<typeof courseSchema> & {
@@ -41,7 +38,7 @@ function assertUnique(courses: Course[]) {
   const seen = new Set<string>();
   for (const course of courses) {
     for (const lesson of course.lessons) {
-      for (const item of [...lesson.cards, ...lesson.formulas, ...lesson.questions]) {
+      for (const item of [...lesson.cards, ...lesson.formulas]) {
         if (seen.has(item.id)) {
           throw new Error(`Duplicate content id: ${item.id}`);
         }
@@ -73,15 +70,11 @@ export async function getCatalog(): Promise<Catalog> {
         .array(flashcardSchema)
         .min(15, `${lessonMeta.id} needs at least 15 flashcards`)
         .parse(readJson(path.join(lessonBase, "flashcards.json")));
-      const questions = z
-        .array(questionSchema)
-        .min(15, `${lessonMeta.id} needs at least 15 quiz questions`)
-        .parse(readJson(path.join(lessonBase, "quiz.json")));
       const formulas = z
         .array(formulaSchema)
         .min(4, `${lessonMeta.id} needs a formula sheet`)
         .parse(readJson(path.join(lessonBase, "formulas.json")));
-      return { ...lessonMeta, body, cards, formulas, questions };
+      return { ...lessonMeta, body, cards, formulas };
     });
 
     lessons.sort((a, b) => a.order - b.order);

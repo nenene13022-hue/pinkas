@@ -6,16 +6,15 @@ import { useProgress } from "@/components/progress/progress-provider";
 import { EmptyState } from "@/components/study/empty-state";
 import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
 import { groupByLesson, lessonKey, mistakeIds, type ProgressState } from "@/lib/progress-logic";
-import { reviewQueue, type ReviewItem, type ReviewLesson } from "@/lib/review-queue";
+import { reviewQueue, type ReviewLesson } from "@/lib/review-queue";
 import { mulberry32, randomSeed } from "@/lib/rng";
 
-export type ReviewQuestion = ReviewItem;
 
 function subscribe() {
   return () => {};
 }
 
-export function ReviewScreen({ bank, lessons }: { bank: ReviewQuestion[]; lessons: ReviewLesson[] }) {
+export function ReviewScreen({ lessons }: { lessons: ReviewLesson[] }) {
   const { state } = useProgress();
   const isClient = useSyncExternalStore(subscribe, () => true, () => false);
 
@@ -24,11 +23,11 @@ export function ReviewScreen({ bank, lessons }: { bank: ReviewQuestion[]; lesson
       <header>
         <h1 className="text-3xl font-bold tracking-tight">חזרה על טעויות</h1>
         <p className="mt-2 text-muted-foreground">
-          תשובה נכונה מוציאה את השאלה מהרשימה. שאלות חישוב חוזרות עם מספרים חדשים. הציון המלא של השיעור נשאר כמו שהיה.
+          כל שאלה שטעיתם בה חוזרת באותו סוג, עם מספרים חדשים. תשובה נכונה מוציאה אותה מהרשימה. הציון המלא של השיעור נשאר כמו שהיה.
         </p>
       </header>
       {isClient ? (
-        <ReviewSession bank={bank} lessons={lessons} initial={state} />
+        <ReviewSession lessons={lessons} initial={state} />
       ) : (
         <p className="text-muted-foreground">אוסף את הטעויות…</p>
       )}
@@ -37,17 +36,15 @@ export function ReviewScreen({ bank, lessons }: { bank: ReviewQuestion[]; lesson
 }
 
 function ReviewSession({
-  bank,
   lessons,
   initial,
 }: {
-  bank: ReviewQuestion[];
   lessons: ReviewLesson[];
   initial: ProgressState;
 }) {
   const { recordLoose } = useProgress();
   const [queue] = useState(() =>
-    reviewQueue(bank, mistakeIds(initial), lessons, mulberry32(randomSeed())),
+    reviewQueue(mistakeIds(initial), lessons, mulberry32(randomSeed())),
   );
   const save = (results: { id: string; correct: boolean; selectedIndex: number }[]) => {
     recordLoose(

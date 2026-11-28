@@ -9,9 +9,11 @@ import {
   applyMixedQuiz,
   emptyProgress,
   parseProgress,
+  withoutStale,
   type GradedAnswer,
   type ProgressState,
 } from "@/lib/progress-logic";
+import { liveQuestionIds } from "@/lib/quiz-generate";
 
 type ProgressApi = {
   state: ProgressState;
@@ -26,6 +28,8 @@ type ProgressApi = {
   recordCard: (cardId: string, known: boolean) => void;
   reset: () => void;
 };
+
+const LIVE_IDS = liveQuestionIds();
 
 const ProgressContext = createContext<ProgressApi | null>(null);
 const listeners = new Set<() => void>();
@@ -77,7 +81,7 @@ function currentState() {
 
 export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
-  const state = useMemo(() => parseProgress(raw || null), [raw]);
+  const state = useMemo(() => withoutStale(parseProgress(raw || null), LIVE_IDS), [raw]);
 
   const recordLesson = useCallback((key: string, results: GradedAnswer[]) => {
     commit(applyLessonQuiz(currentState(), key, results, new Date().toISOString()));

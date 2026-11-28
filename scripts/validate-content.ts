@@ -7,7 +7,6 @@ import {
   flashcardSchema,
   formulaSchema,
   lessonMetaSchema,
-  questionSchema,
 } from "../lib/schemas.ts";
 
 const root = path.join(import.meta.dirname, "..", "content", "courses");
@@ -38,22 +37,14 @@ for (const courseDir of courses) {
     const formulas = z.array(formulaSchema).min(4).parse(
       JSON.parse(fs.readFileSync(path.join(lessonBase, "formulas.json"), "utf8")),
     );
-    const questions = z.array(questionSchema).parse(
-      JSON.parse(fs.readFileSync(path.join(lessonBase, "quiz.json"), "utf8")),
-    );
     assert.ok(cards.length >= 15, `${lesson.id} cards: ${cards.length}`);
-    assert.ok(questions.length >= 30, `${lesson.id} questions: ${questions.length}`);
-    assert.equal(
-      questions.filter((question) => question.calc).length,
-      0,
-      `${lesson.id} keeps fixed-number exercises out of the practice bank`,
-    );
     assert.ok(body.includes("$$"), `${lesson.id} has no formula`);
-    for (const item of [...cards, ...formulas, ...questions]) {
+    for (const item of [...cards, ...formulas]) {
       assert.ok(!ids.has(item.id), `duplicate id ${item.id}`);
       ids.add(item.id);
     }
-    console.log(`${course.shortTitle} / ${lesson.title}: ${cards.length} cards, ${questions.length} questions`);
+    assert.ok(!/דוגמה\s*\d/.test(body), `${lesson.id} summary still walks through a numbered example`);
+    console.log(`${course.shortTitle} / ${lesson.title}: ${cards.length} cards, ${formulas.length} formulas`);
   }
 }
 

@@ -1,7 +1,7 @@
 import type { CardRecord, ProgressState } from "./progress-logic.ts";
 import { todayISO } from "./progress-logic.ts";
 import { buildPracticeSession } from "./quiz-practice.ts";
-import type { SeenInfo, SessionQuestion } from "./quiz-session.ts";
+import type { SeenInfo } from "./quiz-session.ts";
 import type { Rng } from "./rng.ts";
 
 /* ---------- Flashcards ---------- */
@@ -76,22 +76,10 @@ export function daysUntil(isoDate: string, today = new Date()) {
 /** The real economics exam, as described in lesson 1: 20 questions, 2.5 hours, 12 correct to pass. */
 export const EXAM = { questions: 20, minutes: 150, passCorrect: 12 } as const;
 
-/**
- * Half concepts from the bank, half fresh calculations, with five choices
- * wherever a calculation template has enough real distractors.
- */
-export function buildExam(bank: SessionQuestion[], seen: Record<string, SeenInfo>, rng: Rng) {
-  const lessons = new Set(bank.map((question) => question.lessonId)).size || 1;
-  const half = EXAM.questions / 2;
-  const session = buildPracticeSession({
-    bank,
-    seen,
-    rng,
-    bankPerLesson: Math.ceil(half / lessons),
-    generatedCount: half,
-    choices: 5,
-  });
-  return session.slice(0, EXAM.questions);
+/** Twenty booklet-style questions spread evenly over the lessons, all with fresh numbers. */
+export function buildExam(lessonIds: readonly string[], seen: Record<string, SeenInfo>, rng: Rng) {
+  const perLesson = Math.ceil(EXAM.questions / Math.max(lessonIds.length, 1));
+  return buildPracticeSession({ lessonIds, seen, rng, perLesson }).slice(0, EXAM.questions);
 }
 
 export function examPassed(correct: number) {

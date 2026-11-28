@@ -9,7 +9,7 @@ The app reads `content/` at build time. You do not need to change application co
 ## שיעור חדש / A new lesson
 
 1. צרו תיקייה חדשה תחת הקורס, למשל `content/courses/economics/lessons/03-keynes/`.
-2. הוסיפו ארבעה קבצים:
+2. הוסיפו את הקבצים:
 
 | קובץ | תפקיד |
 | --- | --- |
@@ -17,7 +17,6 @@ The app reads `content/` at build time. You do not need to change application co
 | `summary.md` | הסיכום. נוסחאות בתוך `$$ ... $$` |
 | `flashcards.json` | מערך כרטיסיות, לפחות 15 |
 | `formulas.json` | דף נוסחאות: כותרת, ביטוי והערה |
-| `quiz.json` | שאלות מושגיות, בלי המספרים המקוריים של הדוגמאות. חישובים נוצרים מחדש בכל תרגול |
 
 `lesson.json`:
 
@@ -39,19 +38,7 @@ The app reads `content/` at build time. You do not need to change application co
 { "id": "l3-c01", "topic": "מכפיל", "front": "החזית", "back": "הגב" }
 ```
 
-שאלה. `answer` הוא האינדקס של התשובה הנכונה, החל מ-0. `calc: true` מסמן שאלת חישוב.
-
-```json
-{
-  "id": "l3-q01",
-  "topic": "מכפיל",
-  "prompt": "השאלה",
-  "choices": ["א", "ב", "ג", "ד"],
-  "answer": 1,
-  "explanation": "למה זו התשובה, כולל החישוב.",
-  "calc": false
-}
-```
+**שאלות התרגול והמבחן לא נכתבות כאן.** הן נוצרות בקוד, ב-`lib/quiz-generate.ts`, בסגנון החוברת: נתונים וחמש טענות, עם מספרים חדשים בכל פעם. שיעור חדש צריך תבניות משלו שם, ברשימה `registry` תחת ה-`id` של השיעור. הסיכום כולל תיאוריה ושלבי פתרון בלבד, בלי דוגמאות ממוספרות.
 
 המזהים (`id`) חייבים להיות ייחודיים בכל האפליקציה. אותיות לטיניות קטנות ומקפים בלבד בשדה `id` של השיעור.
 

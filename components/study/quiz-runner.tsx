@@ -9,9 +9,8 @@ import { ProgressRing } from "@/components/study/progress-ring";
 import { looksLikeFormula } from "@/lib/formula";
 import { markAnswered, markShown, parseSeen, SEEN_KEY, type SeenState } from "@/lib/quiz-history";
 import { buildPracticeSession } from "@/lib/quiz-practice";
-import { shuffleChoices } from "@/lib/quiz-session";
+import { shuffleChoices, type SessionQuestion } from "@/lib/quiz-session";
 import { mulberry32, randomSeed, shuffleWith } from "@/lib/rng";
-import type { Question } from "@/lib/schemas";
 import { cn } from "@/lib/utils";
 
 const letters = ["א", "ב", "ג", "ד", "ה"];
@@ -42,6 +41,28 @@ export function MixedText({ text, block = false }: { text: string; block?: boole
   return <>{isolate(text)}</>;
 }
 
+/**
+ * A worked solution, one sentence per line. Each line takes its own direction,
+ * so an equation reads left to right and a Hebrew sentence right to left.
+ */
+export function Explanation({ text, className }: { text: string; className?: string }) {
+  const lines = text.split(/(?<=\.)\s+(?=\S)/).filter(Boolean);
+  return (
+    <div className={cn("space-y-1", className)}>
+      {lines.map((line, index) => (
+        <p key={index} dir="auto" className="text-right [unicode-bidi:plaintext]">
+          {line}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Long data questions read as text, not as a headline. */
+export function promptSize(prompt: string) {
+  return prompt.length > 120 ? "text-lg font-semibold leading-relaxed" : "text-xl font-bold leading-snug";
+}
+
 function isolate(text: string) {
   const parts = text.split(/([A-Za-z][A-Za-z0-9.%≈\s=+×\-−/,()]*)/g).filter((part) => part !== "");
   return parts.map((part, index) =>
@@ -55,9 +76,7 @@ function isolate(text: string) {
   );
 }
 
-export type PlayQuestion = Question & {
-  lessonId: string;
-};
+export type PlayQuestion = SessionQuestion;
 
 type Result = {
   id: string;
@@ -86,8 +105,8 @@ function subscribeToNothing() {
 }
 
 export type PracticeDraw = {
-  bankPerLesson: number;
-  generatedCount: number;
+  lessonIds: string[];
+  perLesson: number;
 };
 
 function readSeen(): SeenState {
@@ -114,7 +133,7 @@ export function QuizRunner({
   onPartial,
 }: {
   quizId: string;
-  questions: PlayQuestion[];
+  questions?: PlayQuestion[];
   practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
   /** Answers given before leaving a quiz unfinished. They count for review, not for the score. */
@@ -144,7 +163,7 @@ function QuizAttempt({
   onPartial,
   onRetry,
 }: {
-  questions: PlayQuestion[];
+  questions?: PlayQuestion[];
   practice?: PracticeDraw;
   onComplete: (results: Result[]) => void;
   onPartial?: (results: Result[]) => void;
@@ -152,17 +171,16 @@ function QuizAttempt({
 }) {
   const seenRef = useRef<SeenState | null>(null);
   const [deck] = useState(() => {
-    const seen = readSeen();
     const rng = mulberry32(randomSeed());
-    const bank = questions.map((question) => ({ ...question }));
-    if (!practice) return shuffleWith(bank, rng).map((question) => shuffleChoices(question, rng));
-    return buildPracticeSession({
-      bank,
-      seen: seen.items,
-      rng,
-      bankPerLesson: practice.bankPerLesson,
-      generatedCount: practice.generatedCount,
-    });
+    if (practice) {
+      return buildPracticeSession({
+        lessonIds: practice.lessonIds,
+        seen: readSeen().items,
+        rng,
+        perLesson: practice.perLesson,
+      });
+    }
+    return shuffleWith(questions ?? [], rng).map((question) => shuffleChoices(question, rng));
   });
   const saved = useRef(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -288,7 +306,7 @@ function QuizAttempt({
       <Progress value={(index / total) * 100} aria-label="התקדמות במבחן" className="w-full" />
 
       <div className={cn("rounded-3xl border bg-card p-5 shadow-soft", locked && selected !== correctChoice && "animate-shake")}>
-        <h2 ref={headingRef} tabIndex={-1} className="text-xl font-bold leading-snug tracking-tight outline-none">
+        <h2 ref={headingRef} tabIndex={-1} className={cn(promptSize(question.prompt), "tracking-tight outline-none")}>
           <MixedText text={question.prompt} block />
         </h2>
         <div className="mt-4 grid gap-2.5" role="group" aria-label="תשובות">
@@ -336,9 +354,7 @@ function QuizAttempt({
       {locked ? (
         <div ref={explainRef} className="animate-rise scroll-mb-28 rounded-3xl border bg-formula p-5" role="status">
           <p className="font-bold">{selected === correctChoice ? "נכון" : "לא הפעם"}</p>
-          <div className="mt-1 leading-relaxed">
-            <MixedText text={question.explanation} />
-          </div>
+          <Explanation text={question.explanation} className="mt-1 leading-relaxed" />
           <Button type="button" className="mt-4 h-12 w-full text-base" onClick={next}>
             {index + 1 === total ? "לסיום" : "השאלה הבאה"}
           </Button>

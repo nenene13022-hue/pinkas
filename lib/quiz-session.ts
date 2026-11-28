@@ -13,10 +13,16 @@ export type SessionQuestion = {
   answer: number;
   explanation: string;
   calc?: boolean;
+  /** Booklet order: "all the others are wrong" stays last, so choices are never reshuffled. */
+  fixedOrder?: boolean;
   lessonId: string;
 };
 
-export function shuffleChoices<T extends { choices: string[]; answer: number }>(question: T, rng: Rng): T {
+export function shuffleChoices<T extends { choices: string[]; answer: number; fixedOrder?: boolean }>(
+  question: T,
+  rng: Rng,
+): T {
+  if (question.fixedOrder) return question;
   const correct = question.choices[question.answer];
   const choices = shuffleWith(question.choices, rng);
   const answer = choices.indexOf(correct);

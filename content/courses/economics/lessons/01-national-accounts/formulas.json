@@ -11,5 +11,5 @@
   {"id":"l1f-10","title":"חיסכון לאומי","expression":"SP + SB + SG = Y − C − G","note":"זה ההשקעה הנקייה של המשק. ההשקעה הנקייה במשק, או המקומית, היא I. בפתוח הן נבדלות בעודף היבוא."},
   {"id":"l1f-11","title":"מסים נטו","expression":"TN = (TD − TR) + (TI − subsidies)","note":"TD מסים ישירים, TI עקיפים, TR תשלומי העברה. TDn = TD − TR, TIn = TI − סובסידיות, ו-Tn = TDn + TIn."},
   {"id":"l1f-12","title":"תוצר לאומי ותוצר מקומי","expression":"GNP includes residents abroad; GDP is inside the borders","note":"תוצר לאומי כולל ישראלים בחו\"ל ולא כולל עובדים זרים. תוצר מקומי נמדד בתחומי המדינה וכולל עובדים זרים."},
-  {"id":"l1f-13","title":"הכנסה לאומית","expression":"Y = wages + rents + interest + corporate tax + dividends + undistributed","note":"הכנסה לאומית שווה לתוצר. רווח נקי כבר אחרי מס חברות, אז לא מוסיפים דיבידנד פעם נוספת."}
+  {"id":"l1f-13","title":"הכנסה לאומית","expression":"Y = wages + rents + interest + corporate tax + dividends + undistributed","note":"הכנסה לאומית שווה לתוצר. אם נתון רווח נקי, הוא כבר כולל את הדיבידנדים ואת הרווחים שלא חולקו, ולכן לא מוסיפים אותם שוב."}
 ]
