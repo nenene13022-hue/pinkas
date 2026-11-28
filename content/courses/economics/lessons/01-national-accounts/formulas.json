@@ -1,0 +1,15 @@
+[
+  {"id":"l1f-01","title":"ערך מוסף של פירמה","expression":"VA = sales + inventory increase − purchases","note":"בטבלה הרכישות בסוגריים, וסוגריים הם מינוס. אותו מספר הוא גם שכר ועוד רווח: הכנסה נובעת."},
+  {"id":"l1f-02","title":"תוצר","expression":"Y = Σ VA of firms + government wages","note":"שכר הפירמות כבר בתוך הערך המוסף. מוסיפים רק את שכר הממשלה, לא את רכישותיה."},
+  {"id":"l1f-03","title":"צריכה פרטית מהפירמות","expression":"C = total sales − firm purchases − government purchases","note":"רק שימוש סופי. לא דירה, לא מוצר משומש, לא נייר ערך, ולא קרן הלוואה."},
+  {"id":"l1f-04","title":"צריכה ציבורית והשקעה","expression":"G = government wages + purchases","note":"I = סך הגידול במלאי. G הוא הוצאה שוטפת. סלילת כביש היא השקעה ציבורית, וברירת המחדל Ig = 0."},
+  {"id":"l1f-05","title":"גולמי ונקי","expression":"Y net = Y gross − depreciation","note":"I net = I gross − depreciation. אותו פחת, ורק ב-Y וב-I. הדוחות נרשמים תמיד בנקי."},
+  {"id":"l1f-06","title":"מקורות ושימושים","expression":"Y + (IM − EX) = C + G + I","note":"שקול ל-Y + IM = C + G + I + EX. עודף יבוא נרשם בימין. עודף יצוא, EX − IM, נרשם בשמאל."},
+  {"id":"l1f-07","title":"יצירת הון","expression":"I = SP + SB + SG + (IM − EX)","note":"שקול ל-SP + SB + SG + IM = I + EX. החיסכון הלאומי הוא SP + SB + SG, לא כולל את עודף היבוא."},
+  {"id":"l1f-08","title":"תקציב","expression":"G = TN + BD","note":"SG = −BD. BD חיובי הוא גירעון. SG חיובי הוא עודף. C ו-G אינם שליליים אף פעם."},
+  {"id":"l1f-09","title":"הכנסה פנויה","expression":"YD = Y − TN − SB = C + SP","note":"ולכן Y = YD + TN + SB. אם כל הרווחים חולקו, SB = 0."},
+  {"id":"l1f-10","title":"חיסכון לאומי","expression":"SP + SB + SG = Y − C − G","note":"זה ההשקעה הנקייה של המשק. ההשקעה הנקייה במשק, או המקומית, היא I. בפתוח הן נבדלות בעודף היבוא."},
+  {"id":"l1f-11","title":"מסים נטו","expression":"TN = (TD − TR) + (TI − subsidies)","note":"TD מסים ישירים, TI עקיפים, TR תשלומי העברה. TDn = TD − TR, TIn = TI − סובסידיות, ו-Tn = TDn + TIn."},
+  {"id":"l1f-12","title":"תוצר לאומי ותוצר מקומי","expression":"GNP includes residents abroad; GDP is inside the borders","note":"תוצר לאומי כולל ישראלים בחו\"ל ולא כולל עובדים זרים. תוצר מקומי נמדד בתחומי המדינה וכולל עובדים זרים."},
+  {"id":"l1f-13","title":"הכנסה לאומית","expression":"Y = wages + rents + interest + corporate tax + dividends + undistributed","note":"הכנסה לאומית שווה לתוצר. רווח נקי כבר אחרי מס חברות, אז לא מוסיפים דיבידנד פעם נוספת."}
+]

@@ -1,0 +1,9 @@
+[
+  {"id":"l2f-01","title":"הכנסה פנויה","expression":"Yd = Y − Tn − Sb = C + Sp","note":"אם לא נאמר אחרת, Sb = 0 ולכן Yd = Y − Tn. Sp = Yd − C, והוא יכול להיות שלילי."},
+  {"id":"l2f-02","title":"נטיות ממוצעות","expression":"APC = C / Yd , APS = Sp / Yd","note":"APC + APS = 1. APC תמיד חיובית ויכולה להיות גדולה מ-1. APS יכולה להיות שלילית."},
+  {"id":"l2f-03","title":"נטיות שוליות","expression":"MPC = ΔC / ΔYd , MPS = ΔSp / ΔYd","note":"MPC + MPS = 1, ושתיהן בין 0 ל-1. MPS לא יכולה להיות שלילית. ΔC = MPC × ΔYd."},
+  {"id":"l2f-04","title":"פונקציה ליניארית","expression":"C = a + MPC × Yd","note":"a הוא הצריכה בהכנסה 0. השיפוע קבוע. גם אז, כש-Yd עולה APC יורד ו-APS עולה."},
+  {"id":"l2f-05","title":"טבלת החצים","expression":"Yd up: C, Sp, APS up; only APC down","note":"הטבלה פועלת רק כשהשינוי מתחיל בהכנסה הפנויה. כש-Yd יורדת החצים מתהפכים."},
+  {"id":"l2f-06","title":"נטייה פוחתת","expression":"MPC falls, MPS rises, APC still falls","note":"אין משוואה בקורס. השיפוע לא מגיע ל-0 ולא נעשה שלילי. MPC החדש חל רק על התוספת."},
+  {"id":"l2f-07","title":"העברת הכנסות","expression":"identical + constant MPC: total C unchanged","note":"זהה ופוחת: העברה מעשיר לעני מעלה את סך הצריכה. אם הפונקציות לא זהות, אי אפשר לדעת."}
+]

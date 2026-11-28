@@ -28,6 +28,13 @@ export const flashcardSchema = z.object({
   back: z.string().min(1),
 });
 
+export const formulaSchema = z.object({
+  id: z.string().min(1),
+  title: z.string().min(1),
+  expression: z.string().min(1),
+  note: z.string().min(1),
+});
+
 export const questionSchema = z
   .object({
     id: z.string().min(1),
@@ -52,4 +59,5 @@ export type CourseMeta = z.infer<typeof courseSchema>;
 export type LessonMeta = z.infer<typeof lessonMetaSchema>;
 export type Flashcard = z.infer<typeof flashcardSchema>;
 export type Question = z.infer<typeof questionSchema>;
+export type Formula = z.infer<typeof formulaSchema>;
 export type UpcomingCourse = z.infer<typeof upcomingSchema>;

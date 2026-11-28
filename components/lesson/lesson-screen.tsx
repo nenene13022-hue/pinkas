@@ -2,14 +2,15 @@
 
 import { AppLink } from "@/lib/hash-router";
 import { useMemo } from "react";
-import { BookOpenText, ChevronLeft, Layers, ListChecks } from "lucide-react";
+import { BookOpenText, ChevronLeft, Layers, ListChecks, Sigma } from "lucide-react";
+import { FormulaSheet } from "@/components/lesson/formula-sheet";
 import { MarkdownView } from "@/components/markdown/markdown-view";
 import { useProgress } from "@/components/progress/progress-provider";
 import { FlashcardDeck } from "@/components/study/flashcard-deck";
 import { QuizRunner, type PlayQuestion } from "@/components/study/quiz-runner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { lessonKey } from "@/lib/progress-logic";
-import type { Flashcard, Question } from "@/lib/schemas";
+import type { Flashcard, Formula, Question } from "@/lib/schemas";
 
 export function LessonScreen({
   courseId,
@@ -22,6 +23,7 @@ export function LessonScreen({
   homework,
   body,
   cards,
+  formulas,
   questions,
   nextLesson,
 }: {
@@ -35,6 +37,7 @@ export function LessonScreen({
   homework: string;
   body: string;
   cards: Flashcard[];
+  formulas: Formula[];
   questions: Question[];
   nextLesson: { id: string; title: string; kicker: string } | null;
 }) {
@@ -65,17 +68,21 @@ export function LessonScreen({
 
       <Tabs defaultValue="summary">
         <div className="sticky top-14 z-20 -mx-4 border-b bg-background px-4 py-2 md:top-0 md:-mx-8 md:px-8">
-          <TabsList className="grid h-12 w-full grid-cols-3 bg-muted">
-            <TabsTrigger value="summary" className="h-10 gap-1.5 text-sm">
-              <BookOpenText className="size-4" aria-hidden />
+          <TabsList className="flex h-12 w-full justify-stretch gap-1 overflow-x-auto bg-muted">
+            <TabsTrigger value="summary" className="h-10 min-w-0 flex-1 gap-1 px-1 text-xs sm:text-sm">
+              <BookOpenText className="size-4 shrink-0" aria-hidden />
               סיכום
             </TabsTrigger>
-            <TabsTrigger value="cards" className="h-10 gap-1.5 text-sm">
-              <Layers className="size-4" aria-hidden />
+            <TabsTrigger value="formulas" className="h-10 min-w-0 flex-1 gap-1 px-1 text-xs sm:text-sm">
+              <Sigma className="size-4 shrink-0" aria-hidden />
+              נוסחאות
+            </TabsTrigger>
+            <TabsTrigger value="cards" className="h-10 min-w-0 flex-1 gap-1 px-1 text-xs sm:text-sm">
+              <Layers className="size-4 shrink-0" aria-hidden />
               כרטיסיות
             </TabsTrigger>
-            <TabsTrigger value="quiz" className="h-10 gap-1.5 text-sm">
-              <ListChecks className="size-4" aria-hidden />
+            <TabsTrigger value="quiz" className="h-10 min-w-0 flex-1 gap-1 px-1 text-xs sm:text-sm">
+              <ListChecks className="size-4 shrink-0" aria-hidden />
               תרגול
             </TabsTrigger>
           </TabsList>
@@ -97,6 +104,10 @@ export function LessonScreen({
               <ChevronLeft className="size-5" aria-hidden />
             </AppLink>
           ) : null}
+        </TabsContent>
+
+        <TabsContent value="formulas" keepMounted className="pt-4">
+          <FormulaSheet formulas={formulas} />
         </TabsContent>
 
         <TabsContent value="cards" keepMounted className="pt-4">

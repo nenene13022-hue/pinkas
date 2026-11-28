@@ -5,6 +5,7 @@ import { z } from "zod";
 import {
   courseSchema,
   flashcardSchema,
+  formulaSchema,
   lessonMetaSchema,
   questionSchema,
 } from "../lib/schemas.ts";
@@ -34,6 +35,9 @@ for (const courseDir of courses) {
     const cards = z.array(flashcardSchema).parse(
       JSON.parse(fs.readFileSync(path.join(lessonBase, "flashcards.json"), "utf8")),
     );
+    const formulas = z.array(formulaSchema).min(4).parse(
+      JSON.parse(fs.readFileSync(path.join(lessonBase, "formulas.json"), "utf8")),
+    );
     const questions = z.array(questionSchema).parse(
       JSON.parse(fs.readFileSync(path.join(lessonBase, "quiz.json"), "utf8")),
     );
@@ -41,7 +45,7 @@ for (const courseDir of courses) {
     assert.ok(questions.length >= 50, `${lesson.id} questions: ${questions.length}`);
     assert.ok(questions.filter((question) => question.calc).length >= 4, `${lesson.id} needs numeric questions`);
     assert.ok(body.includes("$$"), `${lesson.id} has no formula`);
-    for (const item of [...cards, ...questions]) {
+    for (const item of [...cards, ...formulas, ...questions]) {
       assert.ok(!ids.has(item.id), `duplicate id ${item.id}`);
       ids.add(item.id);
     }

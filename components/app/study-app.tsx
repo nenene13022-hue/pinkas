@@ -98,6 +98,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
           homework={lesson.homework}
           body={lesson.body}
           cards={lesson.cards}
+          formulas={lesson.formulas}
           questions={lesson.questions}
           nextLesson={next ? { id: next.id, title: next.title, kicker: next.kicker } : null}
         />
