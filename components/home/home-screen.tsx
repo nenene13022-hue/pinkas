@@ -5,6 +5,7 @@ import { ArrowLeft, BookOpen, Lock } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { useProgress } from "@/components/progress/progress-provider";
 import { ProgressRing } from "@/components/study/progress-ring";
+import { TodayCard } from "@/components/home/today-card";
 import { lessonKey, lessonStats } from "@/lib/progress-logic";
 import type { UpcomingCourse } from "@/lib/schemas";
 
@@ -85,6 +86,8 @@ export function HomeScreen({
           <ArrowLeft className="size-5 shrink-0" aria-hidden />
         </AppLink>
       ) : null}
+
+      <TodayCard />
 
       <section className="space-y-3">
         <h2 className="text-lg font-bold">הקורסים</h2>

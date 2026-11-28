@@ -14,12 +14,14 @@ export function buildPracticeSession({
   rng,
   bankPerLesson,
   generatedCount,
+  choices,
 }: {
   bank: SessionQuestion[];
   seen: Record<string, SeenInfo>;
   rng: Rng;
   bankPerLesson: number;
   generatedCount: number;
+  choices?: 4 | 5;
 }): SessionQuestion[] {
   const conceptual = bank.filter((question) => !question.calc);
   const lessons = [...new Set(conceptual.map((question) => question.lessonId))];
@@ -29,7 +31,7 @@ export function buildPracticeSession({
   });
   const perLessonGenerated = Math.max(1, Math.ceil(generatedCount / Math.max(lessons.length, 1)));
   const fromGenerators = lessons.flatMap((lessonId) =>
-    takePractice(practiceOrder(generateForLesson(lessonId, rng), seen, rng), perLessonGenerated, rng),
+    takePractice(practiceOrder(generateForLesson(lessonId, rng, { choices }), seen, rng), perLessonGenerated, rng),
   );
   return shuffleWith([...fromBank, ...fromGenerators], rng).map((question) => shuffleChoices(question, rng));
 }

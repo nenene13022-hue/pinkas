@@ -1,7 +1,7 @@
 "use client";
 
 import { AppLink } from "@/lib/hash-router";
-import { ChevronLeft, Shuffle } from "lucide-react";
+import { ChevronLeft, Shuffle, Timer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { useProgress } from "@/components/progress/progress-provider";
@@ -37,6 +37,7 @@ export function CourseScreen({
 }) {
   const { state } = useProgress();
   const mixed = state?.courses[courseId];
+  const exam = state?.courses[`${courseId}:exam`];
 
   return (
     <div className="space-y-6">
@@ -62,11 +63,28 @@ export function CourseScreen({
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold">מבחן מעורב</span>
           <span className="mt-0.5 block text-sm text-muted-foreground">
-            עשר שאלות מכל שיעור, בסדר חדש בכל פעם.
+            12 שאלות מכל השיעורים, עם הסבר אחרי כל תשובה.
             {mixed ? ` השיא: ${mixed.bestScore}%.` : ""}
           </span>
         </span>
         <ProgressRing value={mixed ? mixed.bestScore : null} size={62} stroke={6} />
+      </AppLink>
+
+      <AppLink
+        href={`/course/${courseId}/exam`}
+        className="flex items-center gap-4 rounded-3xl bg-primary p-5 text-primary-foreground shadow-soft transition hover:bg-primary/90"
+      >
+        <span className="grid size-12 place-items-center rounded-2xl bg-primary-foreground/15">
+          <Timer className="size-5" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-lg font-bold">סימולציית מבחן</span>
+          <span className="mt-0.5 block text-sm text-primary-foreground/80">
+            20 שאלות, שעתיים וחצי, 12 נכונות כדי לעבור.
+            {exam ? ` השיא: ${exam.bestScore}.` : ""}
+          </span>
+        </span>
+        <ProgressRing value={exam ? exam.bestScore : null} size={62} stroke={6} tone="onPrimary" />
       </AppLink>
 
       <section className="space-y-3">
