@@ -6,7 +6,7 @@ import type { SessionQuestion } from "../lib/quiz-session.ts";
 import { sideTotal } from "../lib/reports.ts";
 import { slipText } from "../lib/slips.ts";
 
-const LESSONS = ["national-accounts", "consumption"];
+const LESSONS = ["national-accounts", "consumption", "keynes"];
 const SEEDS = 300;
 
 function draws(lessonId: string) {
@@ -174,4 +174,27 @@ test("the three reports balance, and every unknown has a step with an explanatio
     }
   }
   assert.ok(boards > SEEDS * 5, `only ${boards} boards`);
+});
+
+test("Keynes equilibrium: solving the prompt's own functions gives the true statement", () => {
+  for (let seed = 1; seed <= SEEDS; seed += 1) {
+    const question = generateOne("keynes", "l3-equilibrium", mulberry32(seed))!;
+    const n = (re: RegExp) => {
+      const m = question.prompt.match(re);
+      return m ? Number(m[1].replaceAll(",", "")) : null;
+    };
+    const a = n(/C = ([\d,]+) \+/)!;
+    const mpc = n(/C = [\d,]+ \+ ([\d.]+)Yd/)!;
+    const i0 = n(/I = ([\d,]+)/)!;
+    const mpi = n(/I = [\d,]+ \+ ([\d.]+)Y/) ?? 0;
+    const g = n(/G = ([\d,]+)/)!;
+    const t = question.prompt.includes("תקציב מאוזן") ? g : n(/T = ([\d,]+)/)!;
+    const y = Math.round(((a - mpc * t + i0 + g) / (1 - mpc - mpi)) * 100) / 100;
+    const right = question.choices[question.answer];
+    if (NONE_TEXTS.includes(right)) continue;
+    const fmt = new Intl.NumberFormat("en-US").format(y);
+    if (right.includes("התוצר בשיווי משקל")) assert.ok(right.includes(`התוצר בשיווי משקל במשק הוא ${fmt}`), `${right} (Y=${y})`);
+    const c = Math.round(a + mpc * (y - t));
+    if (right.includes("הצריכה הפרטית")) assert.ok(right.includes(`הצריכה הפרטית היא ${new Intl.NumberFormat("en-US").format(c)}`), `${right} (C=${c})`);
+  }
 });

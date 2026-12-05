@@ -42,7 +42,12 @@ function child(rng: Rng): Rng {
 function attempt<T>(rng: Rng, make: (rng: Rng) => T | null): T {
   let cursor = rng;
   for (let index = 0; index < 400; index += 1) {
-    const value = make(cursor);
+    let value: T | null = null;
+    try {
+      value = make(cursor);
+    } catch {
+      // Too few distinct wrong statements for these numbers: draw again.
+    }
     if (value) return value;
     cursor = child(cursor);
   }
@@ -1387,6 +1392,387 @@ function transferRoman(rng: Rng): SessionQuestion {
   );
 }
 
+/* ---------- lesson 3: the Keynesian model ---------- */
+
+const L3 = "keynes";
+const ECONOMIES = ["התוצר", "המכפילים", "כרמית", "מבקשים ומקבלים", "השקדייה", "הצמיחה", "הביקושים"];
+const r2 = (value: number) => Math.round(value * 100) / 100;
+const tenths = (value: number) => Number.isInteger(r2(value) * 10);
+const K: Record<string, number> = { "0.5": 2, "0.6": 2.5, "0.75": 4, "0.8": 5, "0.9": 10 };
+
+type Economy = { a: number; mpc: number; i0: number; mpi: number; g: number; t: number; balanced: boolean; y: number; c: number; inv: number; k: number };
+
+/** A small closed economy whose equilibrium comes out in whole numbers. */
+function drawEconomy(r: Rng): Economy | null {
+  const mpc = pick([0.5, 0.6, 0.7, 0.75, 0.8], r);
+  const mpi = pick([0, 0, 0.1, 0.15, 0.2], r);
+  const mpe = r2(mpc + mpi);
+  const k = K[String(mpe)];
+  if (!k) return null;
+  const a = pick(steps(50, 600, 10), r);
+  const i0 = pick(steps(50, 400, 10), r);
+  const g = pick(steps(50, 400, 10), r);
+  const balanced = r() < 0.35;
+  const t = balanced ? g : pick(steps(0, 300, 50), r);
+  const auto = a - mpc * t + i0 + g;
+  const y = r2(auto * k);
+  const c = r2(a + mpc * (y - t));
+  const inv = r2(i0 + mpi * y);
+  if (!Number.isInteger(y) || !Number.isInteger(c) || !Number.isInteger(inv) || y <= 0 || c <= 0) return null;
+  return { a, mpc, i0, mpi, g, t, balanced, y, c, inv, k };
+}
+
+function economyText(e: Economy, r: Rng) {
+  const lines = [
+    `C = ${money(e.a)} + ${dec(e.mpc)}Yd`,
+    e.mpi ? `I = ${money(e.i0)} + ${dec(e.mpi)}Y` : `I = ${money(e.i0)}`,
+    `G = ${money(e.g)}`,
+    ...(e.balanced ? [] : [`T = ${money(e.t)}`]),
+  ];
+  return `לפניך נתונות פונקציות הביקושים במשק "${pick(ECONOMIES, r)}": ${lines.join(", ")}.${e.balanced ? " ידוע כי הממשלה במשק זה שומרת על תקציב מאוזן (הצריכה הציבורית שווה למסים)." : ""}`;
+}
+
+function economySolution(e: Economy) {
+  const auto = r2(e.a - e.mpc * e.t + e.i0 + e.g);
+  return `שלב 1: C = ${money(e.a)} + ${dec(e.mpc)}(Y − ${money(e.t)}) = ${money(r2(e.a - e.mpc * e.t))} + ${dec(e.mpc)}Y. שלב 2: AD = ${money(auto)} + ${dec(r2(e.mpc + e.mpi))}Y. שלב 3: Y = AD, ולכן Y* = ${money(auto)} ÷ ${dec(r2(1 - e.mpc - e.mpi))} = ${money(e.y)}. שלב 4: C = ${money(e.c)}, I = ${money(e.inv)}. בדיקה: C + I + G = ${money(e.c + e.inv + e.g)}.`;
+}
+
+function kEquilibrium(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const e = drawEconomy(r);
+    if (!e) return null;
+    const noTaxY = r2((e.a + e.i0 + e.g) * e.k);
+    const noMpiY = r2((e.a - e.mpc * e.t + e.i0 + e.g) / (1 - e.mpc));
+    const facts = [
+      fact("התוצר בשיווי משקל במשק", e.y, [[noTaxY, "keynes-tax"], [noMpiY, "keynes-mpi"], [r2(e.y - e.g), "calc"]], stated, true),
+      fact("הצריכה הפרטית", e.c, [[r2(e.a + e.mpc * e.y), "keynes-tax"], [e.a, "keynes-induced"], [r2(e.c + e.mpc * e.t * 2), "keynes-tax"]], stated, true),
+      fact("ההשקעה", e.inv, [[e.i0 === e.inv ? e.inv + e.g : e.i0, "keynes-mpi"], [r2(e.i0 + e.mpi * noTaxY), "keynes-tax"]], stated, true),
+    ];
+    return question(
+      {
+        id: "l3-equilibrium",
+        lessonId: L3,
+        topic: "תוצר שיווי משקל",
+        prompt: `${economyText(e, r)} ${pick(["איזו מהטענות הבאות נכונה?", "בנסיבות המתוארות, איזה מההיגדים הבאים הוא הנכון ביותר?"], r)}`,
+        explanation: economySolution(e),
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+const gapName = (inflation: boolean) => (inflation ? "פער אינפלציוני" : "פער דפלציוני");
+
+function kGaps(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const e = drawEconomy(r);
+    if (!e) return null;
+    const gap = pick(steps(10, 200, 10), r);
+    const inflation = r() < 0.35;
+    const outputGap = r2(gap * e.k);
+    const yf = inflation ? e.y - outputGap : e.y + outputGap;
+    if (!Number.isInteger(outputGap) || yf <= 0) return null;
+    const right = inflation
+      ? `ברמת תוצר של תעסוקה מלאה קיים במשק פער אינפלציוני בגובה ${money(gap)}.`
+      : `במשק פער תוצר של ${money(outputGap)} וברמת תוצר של תעסוקה מלאה קיים במשק פער דפלציוני של ${money(gap)}.`;
+    const wrong: [string, SlipId][] = [
+      [inflation ? `ברמת תוצר של תעסוקה מלאה קיים במשק פער דפלציוני בגובה ${money(gap)}.` : `במשק פער תוצר של ${money(outputGap)} וברמת תוצר של תעסוקה מלאה קיים פער אינפלציוני של ${money(gap)}.`, "gap-type"],
+      [`ברמת תוצר של תעסוקה מלאה קיים במשק ${gapName(inflation)} בגובה ${money(outputGap)}.`, "gap-size"],
+      ["המשק נמצא בשיווי משקל בתעסוקה מלאה.", "gap-type"],
+      [`במשק פער תוצר של ${money(r2(outputGap * 1.2))} וברמת תוצר של תעסוקה מלאה קיים ${gapName(inflation)} של ${money(r2(gap * 1.2))}.`, "calc"],
+      [`ברמת תוצר של תעסוקה מלאה קיים במשק ${gapName(inflation)} בגובה ${money(r2(outputGap * (1 - 1 / e.k) + gap))}.`, "gap-size"],
+    ];
+    return question(
+      {
+        id: "l3-gaps",
+        lessonId: L3,
+        topic: "תעסוקה מלאה ופערים",
+        prompt: `${economyText(e, r)} ידוע שהתוצר של תעסוקה מלאה במשק זה הוא ${money(yf)}. איזו מהטענות הבאות היא הנכונה ביותר?`,
+        explanation: `${economySolution(e)} Yf = ${money(yf)}. ${inflation ? `Y* גבוה מ-Yf: עודף ביקוש. פער אינפלציוני = (${money(e.y)} − ${money(yf)}) ÷ ${dec(e.k)} = ${money(gap)}.` : `Y* נמוך מ-Yf: שיווי משקל באבטלה. פער תוצר = ${money(outputGap)}, ופער דפלציוני = ${money(outputGap)} ÷ ${dec(e.k)} = ${money(gap)}.`} המכפיל: k = 1 ÷ (1 − ${dec(r2(e.mpc + e.mpi))}) = ${dec(e.k)}.`,
+      },
+      singleChoices(r, right, wrong.filter(([t]) => t !== right)),
+    );
+  });
+}
+
+function kSummaryGap(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpe = pick([0.5, 0.6, 0.75, 0.8, 0.9], r);
+    const k = K[String(mpe)];
+    const gap = pick(steps(20, 300, 20), r);
+    const og = r2(gap * k);
+    const yf = pick(steps(1000, 8000, 500), r);
+    const inflation = r() < 0.5;
+    const ys = inflation ? yf + og : yf - og;
+    if (!Number.isInteger(og) || ys <= 0) return null;
+    const say = (actual: number, infl: boolean, size: number) => `רמת התוצר בפועל תהיה ${money(actual)} וברמת התוצר של תעסוקה מלאה קיים ${gapName(infl)} בגודל ${money(size)}.`;
+    const actual = inflation ? yf : ys;
+    const right = say(actual, inflation, gap);
+    const wrong: [string, SlipId][] = [
+      [say(inflation ? ys : yf, inflation, gap), "actual-output"],
+      [say(actual, !inflation, gap), "gap-type"],
+      [say(inflation ? ys : yf, !inflation, gap), "gap-type"],
+      [say(actual, inflation, og), "gap-size"],
+      ["המשק יהיה מצוי בשיווי משקל בתעסוקה מלאה.", "gap-type"],
+    ];
+    return question(
+      {
+        id: "l3-summary-gap",
+        lessonId: L3,
+        topic: "תעסוקה מלאה ופערים",
+        prompt: `במשק סגור ידועים הנתונים הבאים: רמת התוצר הלאומי של שיווי משקל: ${money(ys)}, רמת התוצר של תעסוקה מלאה: ${money(yf)}. הנטייה השולית להוציא מתוך התוצר הלאומי: ${dec(mpe)}. בהתייחס לנתונים אלה, איזה מההיגדים הבאים הוא הנכון ביותר?`,
+        explanation: `k = 1 ÷ (1 − ${dec(mpe)}) = ${dec(k)}. ${inflation ? `Y* גבוה מ-Yf: עודף ביקוש. התוצר בפועל לא יכול לעבור את Yf, ולכן הוא ${money(yf)} והמחירים עולים. פער אינפלציוני = ${money(og)} ÷ ${dec(k)} = ${money(gap)}.` : `Y* נמוך מ-Yf: שיווי משקל באבטלה, והתוצר בפועל ${money(ys)}. פער דפלציוני = ${money(og)} ÷ ${dec(k)} = ${money(gap)}.`}`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+function propensities(r: Rng) {
+  const mpc = pick([0.5, 0.6, 0.7, 0.75, 0.8], r);
+  const mpi = pick([0, 0, 0.1, 0.15, 0.2, 0.3], r);
+  const k = K[String(r2(mpc + mpi))];
+  return k ? { mpc, mpi, k } : null;
+}
+
+function changeFact(subject: string, value: number, wrongs: W[], feminine = false): Fact {
+  const up = feminine ? "תגדל" : "יגדל";
+  const down = feminine ? "תקטן" : "יקטן";
+  const say = (v: number) => (v === 0 ? `${subject} ${feminine ? "לא תשתנה" : "לא ישתנה"}` : `${subject} ${v > 0 ? up : down} ב־${money(Math.abs(v))}`);
+  const right = say(value);
+  return { right, wrong: uniqueWrongs(right, wrongs.filter(([v]) => Number.isFinite(v) && tenths(v)).map(([v, slip]) => ({ text: say(r2(v)), slip }))) };
+}
+
+function kSpending(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = propensities(r);
+    if (!p) return null;
+    const dg = pick(steps(20, 200, 10), r);
+    const dy = r2(dg * p.k);
+    const dc = r2(p.mpc * dy);
+    const di = r2(p.mpi * dy);
+    const dsp = r2(dy - dc);
+    if (![dy, dc, di].every(tenths)) return null;
+    const noMpiY = r2(dg / (1 - p.mpc));
+    const facts = [
+      changeFact("התוצר הלאומי", dy, [[dg, "keynes-induced"], [noMpiY, "keynes-mpi"], [dy * 2, "calc"]]),
+      changeFact("הצריכה הפרטית", dc, [[r2(p.mpc * dg), "keynes-induced"], [0, "keynes-induced"], [dy, "calc"]], true),
+      changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(di + dg), "calc"], [r2(p.mpi * dg), "keynes-induced"]], true),
+      ...(r() < 0.4
+        ? [
+            changeFact("החיסכון האישי", dsp, [[dc, "consume-vs-save"], [dg, "calc"]]),
+            changeFact("החיסכון של המשק", di, [[dsp, "in-vs-of"], [r2(dsp + dg), "budget-sign"]]),
+          ]
+        : []),
+    ];
+    return question(
+      {
+        id: "l3-spending",
+        lessonId: L3,
+        topic: "המכפיל: הוצאות הממשלה",
+        prompt: `משק סגור מצוי בשיווי משקל באבטלה, והוא נשאר באבטלה גם אחרי השינוי. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(p.mpc)}${p.mpi ? ` והנטייה השולית להשקיע מתוך התוצר הלאומי היא ${dec(p.mpi)}` : " וההשקעה אינה תלויה בתוצר"}. המסים קבועים. הממשלה מחליטה להגדיל את הצריכה הציבורית ב־${money(dg)}, ולממן את הגידול באמצעות מלווה מהציבור (הנפקת אגרות חוב). איזו מהטענות הבאות נכונה בעקבות התערבות הממשלה?`,
+        explanation: `MPE = ${dec(p.mpc)} + ${dec(p.mpi)} = ${dec(r2(p.mpc + p.mpi))}, ולכן k = ${dec(p.k)}. ΔAD = ΔG = ${money(dg)}, ו-ΔY = ${money(dg)} × ${dec(p.k)} = ${money(dy)}. המסים לא השתנו, ולכן ΔC = ${dec(p.mpc)} × ${money(dy)} = ${money(dc)}, ו-ΔI = ${dec(p.mpi)} × ${money(dy)} = ${money(di)}. החיסכון האישי גדל ב-${money(dsp)}, החיסכון הממשלתי קטן ב-${money(dg)}, והחיסכון של המשק גדל ב-${money(di)}, כמו ההשקעה. המימון באג"ח לא משפיע על תרשים השינויים.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+function kTaxes(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = propensities(r);
+    if (!p) return null;
+    const amount = pick(steps(20, 300, 10), r);
+    const kind = pick(["cut", "raise", "transfers"] as const, r);
+    const dt = kind === "raise" ? amount : -amount;
+    const first = r2(-p.mpc * dt);
+    const dy = r2(first * p.k);
+    const dc = r2(p.mpc * (dy - dt));
+    const di = r2(p.mpi * dy);
+    if (![first, dy, dc, di].every(tenths)) return null;
+    const facts = [
+      changeFact("התוצר הלאומי", dy, [[r2(-dt * p.k), "keynes-tax-effect"], [first, "keynes-induced"], [-dy, "keynes-tax-effect"]]),
+      changeFact("הצריכה הפרטית", dc, [[first, "keynes-induced"], [r2(p.mpc * dy), "keynes-tax-effect"], [dy, "calc"]], true),
+      changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(p.mpi * -dt), "keynes-tax-effect"]], true),
+    ];
+    const action = {
+      cut: `הממשלה החליטה לעודד את התעסוקה על ידי הפחתת המסים ב־${money(amount)}, ללא שינוי בצריכה הציבורית.`,
+      raise: `הממשלה מגדילה את המסים הקבועים ב־${money(amount)}, ללא שינוי בצריכה הציבורית.`,
+      transfers: `הממשלה מגדילה את תשלומי ההעברה ב־${money(amount)}.`,
+    }[kind];
+    return question(
+      {
+        id: "l3-taxes",
+        lessonId: L3,
+        topic: "המכפיל: מסים ותשלומי העברה",
+        prompt: `במשק סגור הנמצא באבטלה הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(p.mpc)}${p.mpi ? ` והנטייה השולית להשקיע היא ${dec(p.mpi)}` : " וההשקעה אינה תלויה בתוצר"}. ${action} איזו מהטענות הבאות נכונה בעקבות התערבות הממשלה?`,
+        explanation: `MPE = ${dec(r2(p.mpc + p.mpi))}, k = ${dec(p.k)}. ${kind === "transfers" ? "תשלומי העברה הם מס שלילי. " : ""}השינוי הראשוני בביקוש: −${dec(p.mpc)} × ${par(dt)} = ${money(first)}. ΔY = ${money(first)} × ${dec(p.k)} = ${money(dy)}. ΔC = ${dec(p.mpc)} × (${money(dy)} − ${par(dt)}) = ${money(dc)}, ו-ΔI = ${dec(p.mpi)} × ${par(dy)} = ${money(di)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+function kBalanced(rng: Rng): SessionQuestion {
+  const mpc = pick([0.5, 0.6, 0.75, 0.8], rng);
+  const k = K[String(mpc)];
+  const x = pick(steps(20, 200, 10), rng);
+  const right = `התוצר הלאומי יגדל ב־${money(x)}, הצריכה הפרטית וההשקעה לא ישתנו.`;
+  const wrong: [string, SlipId][] = [
+    [`התוצר הלאומי יגדל ב־${money(x)}, הצריכה הפרטית תגדל ב־${money(r2(mpc * x))} ולא יהיה שינוי בהשקעה במשק.`, "keynes-balanced"],
+    [`התוצר הלאומי יגדל ב־${money(r2(k * x))}, הצריכה הפרטית תגדל ב־${money(r2(mpc * k * x))} ולא יהיה שינוי בהשקעה במשק.`, "keynes-balanced"],
+    [`התוצר הלאומי יגדל ב־${money(r2(k * x))}, הצריכה הפרטית וההשקעה לא ישתנו.`, "keynes-balanced"],
+    ["התוצר הלאומי, הצריכה הפרטית וההשקעה לא ישתנו בעקבות התערבות הממשלה.", "keynes-balanced"],
+    [`התוצר הלאומי יגדל ב־${money(r2(k * x))}, הצריכה הפרטית תגדל ב־${money(r2(k * x - x))} ולא יהיה שינוי בהשקעה במשק.`, "keynes-balanced"],
+  ];
+  return question(
+    {
+      id: "l3-balanced",
+      lessonId: L3,
+      topic: "תקציב מאוזן",
+      prompt: `במשק הנמצא באבטלה הממשלה החליטה להגדיל את הוצאותיה ב־${money(x)} תוך שמירה על תקציב מאוזן (מימון ההוצאות על ידי העלאת המסים). הנטייה השולית לצרוך במשק מתוך ההכנסה הפנויה היא ${dec(mpc)} וההשקעה אינה תלויה בתוצר. איזו מהטענות הבאות נכונה בעקבות התערבות הממשלה?`,
+      explanation: `k = ${dec(k)}. ההוצאה מוסיפה לביקוש ${money(x)}, והמס מוריד ${dec(mpc)} × ${money(x)} = ${money(r2(mpc * x))}. השינוי הראשוני: ${money(r2(x - mpc * x))}, ו-ΔY = ${money(r2(x - mpc * x))} × ${dec(k)} = ${money(x)}. ההכנסה הפנויה לא השתנתה (התוצר והמס עלו באותו סכום), ולכן הצריכה לא משתנה.`,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
+function kAutonomousC(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = propensities(r);
+    if (!p) return null;
+    const da = pick(steps(20, 200, 10), r);
+    const dy = r2(da * p.k);
+    const dc = r2(da + p.mpc * dy);
+    if (![dy, dc].every(Number.isInteger)) return null;
+    return question(
+      {
+        id: "l3-autonomous",
+        lessonId: L3,
+        topic: "המכפיל: שינוי בצריכה",
+        prompt: `משק סגור נמצא בשיווי משקל באבטלה. הנטייה השולית לצרוך שווה ${dec(p.mpc)}${p.mpi ? ` והנטייה השולית להשקיע שווה ${dec(p.mpi)}` : " וההשקעה אינה תלויה בתוצר"}. הפרטים החליטו להגדיל את הצריכה הפרטית ב־${money(da)} עבור כל רמה של הכנסה פנויה. מכאן שהצריכה הפרטית תגדל ב:`,
+        explanation: `k = ${dec(p.k)}. ΔAD = ${money(da)}, ולכן ΔY = ${money(dy)}. הצריכה גדלה פעמיים: ב-${money(da)} מההחלטה עצמה, ועוד ${dec(p.mpc)} × ${money(dy)} = ${money(r2(p.mpc * dy))} מהגידול בהכנסה. ביחד ${money(dc)}.`,
+      },
+      numberChoices(r, dc, ([
+        [da, "keynes-induced"],
+        [dy, "calc"],
+        [r2(p.mpc * dy), "keynes-induced"],
+        [r2(da + p.mpc * da / (1 - p.mpc)), "keynes-mpi"],
+        [r2(dc + da), "calc"],
+      ] as W[]).filter(([v]) => tenths(v))),
+    );
+  });
+}
+
+function kPolicy(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.75, 0.8], r);
+    const k = K[String(mpc)];
+    const transfers = pick(steps(20, 400, 10), r);
+    const gap = r2(mpc * transfers);
+    const og = r2(gap * k);
+    if (!Number.isInteger(gap) || !Number.isInteger(og)) return null;
+    const fromFunctions = r() < 0.5;
+    const a = pick(steps(100, 600, 50), r);
+    const i0 = pick(steps(50, 300, 50), r);
+    const g = pick(steps(50, 300, 50), r);
+    const ys = fromFunctions ? r2((a + i0 + g) * k) : pick(steps(2000, 8000, 500), r);
+    if (!Number.isInteger(ys)) return null;
+    const yf = ys + og;
+    const options: Record<string, [string, SlipId | null]> = {
+      g: [`להגדיל את הצריכה הציבורית ב־${money(gap)} מבלי לגבות מסים.`, null],
+      tr: [`לשלם תשלומי העברה בסך ${money(transfers)} למשפחות הנזקקות.`, null],
+      cut: [`להקטין את המסים הקבועים ב־${money(transfers)}.`, null],
+      bb: [`להגדיל את הצריכה הציבורית ב־${money(og)} ולגבות מסים ישירים באותו סכום כדי לא להגדיל את הגירעון בתקציב.`, null],
+    };
+    const key = pick(Object.keys(options), r);
+    const right = options[key][0];
+    const wrong: [string, SlipId][] = [
+      [`להגדיל את הצריכה הציבורית ב־${money(og)} מבלי לגבות מסים.`, "gap-size"],
+      [`לשלם תשלומי העברה בסך ${money(gap)} למשפחות הנזקקות.`, "keynes-tax-effect"],
+      [`להגדיל את הצריכה הציבורית ב־${money(gap)} ולגבות מסים ישירים באותו סכום כדי לא להגדיל את הגירעון בתקציב.`, "keynes-balanced"],
+      [`להקטין את המסים הקבועים ב־${money(og)}.`, "gap-size"],
+      [`להקטין את הצריכה הציבורית ב־${money(gap)} מבלי לשנות את המסים.`, "gap-type"],
+    ];
+    const setup = fromFunctions
+      ? `במשק "${pick(ECONOMIES, r)}" פונקציית הצריכה הפרטית היא C = ${money(a)} + ${dec(mpc)}Yd, ההשקעה במשק היא ${money(i0)} והוצאות הממשלה על צריכה ציבורית הן ${money(g)}. הניחו כי במצב המוצא אין הממשלה גובה מסים. רמת התוצר של תעסוקה מלאה היא ${money(yf)}.`
+      : `במשק סגור רמת התוצר הלאומי הנקי של שיווי משקל היא ${money(ys)} ואילו רמת התוצר של תעסוקה מלאה היא ${money(yf)}. הנטייה השולית לצרוך של כל המשפחות היא ${dec(mpc)}, והביקוש להשקעה ולצריכה ציבורית אינו תלוי בתוצר.`;
+    return question(
+      {
+        id: "l3-policy",
+        lessonId: L3,
+        topic: "סגירת פער",
+        prompt: `${setup} שער הריבית קבוע. הממשלה מעוניינת לנקוט במדיניות פיסקלית כדי להביא את המשק לשיווי משקל בתעסוקה מלאה וללא עליית מחירים. איזו פעולה על הממשלה לבצע?`,
+        explanation: `${fromFunctions ? `Y* = (${money(a)} + ${money(i0)} + ${money(g)}) ÷ ${dec(r2(1 - mpc))} = ${money(ys)}. ` : ""}פער תוצר = ${money(yf)} − ${money(ys)} = ${money(og)}. k = ${dec(k)}, ולכן הפער הדפלציוני ${money(gap)}. דרכים שסוגרות אותו: הגדלת G ב-${money(gap)}; הורדת מסים או תשלומי העברה של ${money(gap)} ÷ ${dec(mpc)} = ${money(transfers)}; או תקציב מאוזן בגודל פער התוצר, ${money(og)}.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+function kCompare(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.75, 0.8], r);
+    const mpi = pick([0, 0, 0.1, 0.15], r);
+    const k = K[String(r2(mpc + mpi))];
+    if (!k) return null;
+    const x = pick(steps(20, 200, 10), r);
+    const og = r2(x * k);
+    if (!Number.isInteger(og)) return null;
+    const trues: [string, SlipId][] = [["רק דרך I תביא את המשק לשיווי משקל בתעסוקה מלאה.", "keynes-tax-effect"]];
+    const falses: [string, SlipId][] = [
+      ["שתי הדרכים יביאו לאותו גידול בתוצר של שיווי משקל.", "keynes-tax-effect"],
+      ["דרך I תגדיל את התוצר הלאומי במידה רבה יותר, אך דרך II תגדיל את הצריכה הפרטית במידה רבה יותר.", "keynes-tax-effect"],
+      ["שתי הדרכים יביאו את המשק לשיווי משקל בתעסוקה מלאה.", "keynes-tax-effect"],
+      ["אף אחת מהדרכים לא תביא את המשק לשיווי משקל בתעסוקה מלאה.", "gap-size"],
+      ["דרך I עלולה להביא את המשק לפער אינפלציוני.", "gap-size"],
+    ];
+    (mpi === 0 ? trues : falses).push(["שתי הדרכים יביאו לאותו גידול בצריכה הפרטית.", "keynes-induced"]);
+    (mpi > 0 ? trues : falses).push(["דרך I תביא לעלייה גדולה יותר בתוצר הלאומי וגם בצריכה הפרטית ובהשקעה.", "keynes-induced"]);
+    const yG = og;
+    const yT = r2(mpc * x * k);
+    const cG = r2(mpc * yG);
+    const cT = r2(mpc * (yT + x));
+    return question(
+      {
+        id: "l3-compare",
+        lessonId: L3,
+        topic: "הוצאה מול מס",
+        prompt: `משק סגור, שבו שער הריבית קבוע, מצוי בשיווי משקל באבטלה והפער הדפלציוני עומד על ${money(x)}. הנטייה השולית לצרוך היא ${dec(mpc)}${mpi ? ` והנטייה השולית להשקיע היא ${dec(mpi)}` : " והביקוש להשקעה אינו תלוי בתוצר"}. הממשלה שוקלת שתי דרכים: I. להגדיל את הצריכה הציבורית ב־${money(x)} מבלי לשנות את המסים. II. להוריד את המסים ב־${money(x)}. בנסיבות המתוארות, איזו מהטענות הבאות היא הנכונה ביותר?`,
+        explanation: `k = ${dec(k)}, ופער התוצר ${money(og)}. דרך I: ΔY = ${money(x)} × ${dec(k)} = ${money(yG)}, בדיוק פער התוצר, ו-ΔC = ${money(cG)}. דרך II: השינוי הראשוני ${dec(mpc)} × ${money(x)}, ולכן ΔY = ${money(yT)} בלבד, ו-ΔC = ${dec(mpc)} × (${money(yT)} + ${money(x)}) = ${money(cT)}. ${mpi === 0 ? "בלי השקעה תלויה, הצריכה גדלה באותו סכום בשתי הדרכים." : "כשההשקעה תלויה בתוצר, דרך I מגדילה יותר את התוצר, את הצריכה ואת ההשקעה."}`,
+      },
+      statementChoices(r, trues, falses),
+    );
+  });
+}
+
+function kFullEmployment(rng: Rng): SessionQuestion {
+  const mpc = pick([0.5, 0.6, 0.75, 0.8, 0.9], rng);
+  const k = K[String(mpc)];
+  const x = pick(steps(10, 100, 10), rng);
+  const cut = rng() < 0.6;
+  const z = r2(k * mpc * x);
+  const verb = cut ? "תגדל" : "תקטן";
+  const right = `רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(z)}.`;
+  const wrong: [string, SlipId][] = [
+    ["רמת התוצר הלאומי של שיווי משקל לא תשתנה מכיוון שהמשק כבר מצוי בתעסוקה מלאה.", "actual-output"],
+    [`רמת התוצר בפועל ${cut ? "תעלה" : "תרד"} ב־${money(x)}.`, "actual-output"],
+    [`רמת התוצר הלאומי של שיווי משקל ${cut ? "תקטן" : "תגדל"} ב־${money(z)}.`, "keynes-tax-effect"],
+    [`רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(x)}.`, "keynes-induced"],
+    [`רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(r2(k * x))}.`, "keynes-tax-effect"],
+  ];
+  return question(
+    {
+      id: "l3-full-employment",
+      lessonId: L3,
+      topic: "תעסוקה מלאה ופערים",
+      prompt: `הניחו משק סגור המצוי בשיווי משקל בתעסוקה מלאה. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}, וכל מרכיבי הביקוש המצרפי האחרים אינם תלויים בגובה התוצר הלאומי. מה צפוי שיקרה אם הממשלה ${cut ? "תקטין" : "תגדיל"} את גובה המסים הקבועים ב־${money(x)} מיליון ₪?`,
+      explanation: `k = 1 ÷ (1 − ${dec(mpc)}) = ${dec(k)}. השינוי הראשוני בביקוש: ${cut ? "+" : "−"}${dec(mpc)} × ${money(x)}, ולכן תוצר שיווי המשקל ${verb} ב-${money(z)}. ${cut ? "המשק כבר בתעסוקה מלאה, ולכן התוצר בפועל לא יעלה: נוצר פער אינפלציוני." : "המשק יוצא מתעסוקה מלאה לאבטלה."}`,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -1420,6 +1806,18 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     vaGovernment("l2-review-va", L2, true),
     reviewReports,
     incomeFall,
+  ],
+  [L3]: [
+    kEquilibrium,
+    kGaps,
+    kSummaryGap,
+    kSpending,
+    kTaxes,
+    kBalanced,
+    kAutonomousC,
+    kPolicy,
+    kCompare,
+    kFullEmployment,
   ],
 };
 
