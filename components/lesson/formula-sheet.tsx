@@ -1,11 +1,44 @@
 import type { Formula } from "@/lib/schemas";
 
+const LETTERS: [string, string][] = [
+  ["Y", "תוצר לאומי נקי"],
+  ["C", "צריכה פרטית"],
+  ["G", "צריכה ציבורית"],
+  ["I", "השקעה נקייה במשק"],
+  ["IM", "יבוא"],
+  ["EX", "יצוא"],
+  ["IM − EX", "עודף יבוא"],
+  ["SP / Sp", "חיסכון אישי"],
+  ["SB / Sb", "חיסכון עסקי (רווחים שלא חולקו)"],
+  ["SG", "חיסכון ציבורי"],
+  ["TN / Tn", "מסים נטו"],
+  ["BD", "גירעון בתקציב"],
+  ["YD / Yd", "הכנסה פנויה"],
+  ["APC", "נטייה ממוצעת לצרוך = C / Yd"],
+  ["APS", "נטייה ממוצעת לחסוך = Sp / Yd"],
+  ["MPC", "נטייה שולית לצרוך = ΔC / ΔYd"],
+  ["MPS", "נטייה שולית לחסוך = ΔSp / ΔYd"],
+  ["Δ", "השינוי (כמה עלה או ירד)"],
+];
+
+const hebrew = /[֐-׿]/;
+
 export function FormulaSheet({ formulas }: { formulas: Formula[] }) {
   return (
     <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
-        הדף שמרכז את הנוסחאות של השיעור. בחוברת ובשיעור מופיעות שתי כתיבות שקולות לדוחות, והן רשומות כאן יחד.
-      </p>
+      <details className="rounded-3xl border bg-card p-4 shadow-soft">
+        <summary className="cursor-pointer font-bold">מה פירוש האותיות?</summary>
+        <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm">
+          {LETTERS.map(([symbol, meaning]) => (
+            <div key={symbol} className="contents">
+              <dt dir="ltr" className="text-left font-semibold">
+                {symbol}
+              </dt>
+              <dd>{meaning}</dd>
+            </div>
+          ))}
+        </dl>
+      </details>
       <ol className="space-y-3">
         {formulas.map((formula, index) => (
           <li key={formula.id} className="rounded-3xl border bg-card p-4 shadow-soft">
@@ -14,7 +47,7 @@ export function FormulaSheet({ formulas }: { formulas: Formula[] }) {
               <span className="text-sm font-semibold text-primary">{index + 1}</span>
             </div>
             <p
-              dir="ltr"
+              dir={hebrew.test(formula.expression) ? "rtl" : "ltr"}
               className="mt-3 rounded-2xl bg-formula px-3 py-3 text-center text-base font-semibold leading-relaxed"
             >
               {formula.expression}
