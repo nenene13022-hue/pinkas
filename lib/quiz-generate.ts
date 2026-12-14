@@ -73,7 +73,8 @@ export function statedDec(value: number) {
 function verbFor(label: string) {
   if (/ב$|היא$|הוא$|תהיה$|של$|ל$/.test(label)) return "";
   const first = label.split(" ")[0];
-  if (/^(המסים|תשלומי)/.test(first)) return "הם";
+  if (/^(המסים|תשלומי|פקדונות)/.test(first)) return "הם";
+  if (/^(הכנסות|הרזרבות|ההלוואות)/.test(first)) return "הן";
   if (/^(עודף|ברמת)/.test(first)) return "";
   return first.endsWith("ה") || first.endsWith("ת") ? "היא" : "הוא";
 }
@@ -1535,10 +1536,12 @@ function propensities(r: Rng) {
   return k ? { mpc, mpi, k } : null;
 }
 
-function changeFact(subject: string, value: number, wrongs: W[], feminine = false): Fact {
-  const up = feminine ? "תגדל" : "יגדל";
-  const down = feminine ? "תקטן" : "יקטן";
-  const say = (v: number) => (v === 0 ? `${subject} ${feminine ? "לא תשתנה" : "לא ישתנה"}` : `${subject} ${v > 0 ? up : down} ב־${money(Math.abs(v))}`);
+type Form = boolean | "plural";
+
+function changeFact(subject: string, value: number, wrongs: W[], form: Form = false): Fact {
+  const [up, down, none] =
+    form === "plural" ? ["יגדלו", "יקטנו", "לא ישתנו"] : form ? ["תגדל", "תקטן", "לא תשתנה"] : ["יגדל", "יקטן", "לא ישתנה"];
+  const say = (v: number) => (v === 0 ? `${subject} ${none}` : `${subject} ${v > 0 ? up : down} ב־${money(Math.abs(v))}`);
   const right = say(value);
   return { right, wrong: uniqueWrongs(right, wrongs.filter(([v]) => Number.isFinite(v) && tenths(v)).map(([v, slip]) => ({ text: say(r2(v)), slip }))) };
 }
@@ -1773,6 +1776,307 @@ function kFullEmployment(rng: Rng): SessionQuestion {
   );
 }
 
+/* ---------- lesson 4: proportional tax, open economy, banking ---------- */
+
+const L4 = "open-banks";
+const NICE_K = [2, 2.5, 4, 5, 10];
+
+type Leak = { mpc: number; t: number; mpi: number; mpm: number; mpe: number; k: number };
+
+/** Propensities whose multiplier comes out round: MPE = MPC(1 − t) + MPI − MPM. */
+function drawLeak(r: Rng, opts: { tax: boolean; open: boolean }): Leak | null {
+  const mpc = pick([0.75, 0.8, 0.9], r);
+  const t = opts.tax ? pick([0.1, 0.2, 0.25, 0.5], r) : 0;
+  const mpi = pick([0, 0, 0.1, 0.2], r);
+  const mpm = opts.open ? pick([0.1, 0.15, 0.2, 0.25], r) : 0;
+  const mpe = r2(mpc * (1 - t) + mpi - mpm);
+  const k = r2(1 / (1 - mpe));
+  if (!NICE_K.includes(k) || mpe <= 0) return null;
+  return { mpc, t, mpi, mpm, mpe, k };
+}
+
+function leakText(p: Leak) {
+  return [
+    `הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(p.mpc)}`,
+    p.t ? `המס במשק הוא מס יחסי בשיעור ${Math.round(p.t * 100)}% מההכנסה הלאומית` : "",
+    p.mpi ? `הנטייה השולית להשקיע היא ${dec(p.mpi)}` : "ההשקעה אינה תלויה בתוצר",
+    p.mpm ? `הנטייה השולית לייבא היא ${dec(p.mpm)}` : "",
+  ].filter(Boolean).join(", ");
+}
+
+function mpeText(p: Leak) {
+  return `MPE = ${dec(p.mpc)} × (1 − ${dec(p.t)}) + ${dec(p.mpi)} − ${dec(p.mpm)} = ${dec(p.mpe)}, ולכן k = 1 ÷ (1 − ${dec(p.mpe)}) = ${dec(p.k)}.`;
+}
+
+const pEquilibrium = (open: boolean) => (rng: Rng): SessionQuestion =>
+  attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open });
+    if (!p) return null;
+    const a = pick(steps(100, 600, 50), r);
+    const i0 = pick(steps(50, 300, 50), r);
+    const g = pick(steps(100, 600, 50), r);
+    const ex = open ? pick(steps(100, 400, 50), r) : 0;
+    const im0 = open ? pick(steps(0, 200, 50), r) : 0;
+    const auto = a + i0 + g + ex - im0;
+    const y = r2(auto * p.k);
+    const c = r2(a + p.mpc * (1 - p.t) * y);
+    const tax = r2(p.t * y);
+    const im = r2(im0 + p.mpm * y);
+    const sg = r2(tax - g);
+    if (![y, c, tax, im].every(Number.isInteger) || auto <= 0 || sg === 0) return null;
+    const noTaxY = r2(auto / (1 - p.mpc - p.mpi + p.mpm));
+    const facts = [
+      fact("התוצר בשיווי משקל במשק", y, [[noTaxY, "prop-tax"], [r2((auto + 2 * im0) * p.k), "calc"], [r2(y + g), "calc"]], stated, true),
+      fact("הצריכה הפרטית", c, [[r2(a + p.mpc * y), "prop-tax"], [r2(c + tax), "prop-tax"]], stated, true),
+      fact("הכנסות הממשלה ממסים", tax, [[r2(p.t * noTaxY), "prop-tax"], [g, "budget-calc"]], stated, true),
+      budget(sg, [[r2(sg + g), "budget-calc"]]),
+      ...(open ? [trade(r2(im - ex), [[r2(ex - im0), "calc"]])] : []),
+    ];
+    const lines = [
+      `C = ${money(a)} + ${dec(p.mpc)}Yd`,
+      p.mpi ? `I = ${money(i0)} + ${dec(p.mpi)}Y` : `I = ${money(i0)}`,
+      `G = ${money(g)}`,
+      `T = ${dec(p.t)}Y`,
+      ...(open ? [`EX = ${money(ex)}`, im0 ? `IM = ${money(im0)} + ${dec(p.mpm)}Y` : `IM = ${dec(p.mpm)}Y`] : []),
+    ];
+    return question(
+      {
+        id: open ? "l4-open-equilibrium" : "l4-prop-equilibrium",
+        lessonId: L4,
+        topic: open ? "משק פתוח" : "מס יחסי",
+        prompt: `לפניך נתונות פונקציות הביקושים במשק ${open ? "פתוח" : "סגור"}: ${lines.join(", ")}. ${ask(r)}`,
+        explanation: `שלב 1: C = ${money(a)} + ${dec(p.mpc)}(Y − ${dec(p.t)}Y) = ${money(a)} + ${dec(r2(p.mpc * (1 - p.t)))}Y. שלב 2: AD = ${money(auto)} + ${dec(p.mpe)}Y${open ? " (מוסיפים יצוא ומורידים יבוא)" : ""}. שלב 3: Y* = ${money(auto)} ÷ ${dec(r2(1 - p.mpe))} = ${money(y)}. שלב 4: C = ${money(c)}, T = ${dec(p.t)} × ${money(y)} = ${money(tax)}, ולכן SG = ${money(sg)} (${budgetText(sg)}).${open ? ` IM = ${money(im)}, ולכן ${tradeText(r2(im - ex))}.` : ""}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+
+function pChange(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const open = r() < 0.5;
+    const p = drawLeak(r, { tax: !open || r() < 0.5, open });
+    if (!p) return null;
+    const balanced = open && !p.t && r() < 0.5;
+    const dg = pick(steps(20, 300, 10), r);
+    const dtFixed = balanced ? dg : 0;
+    const first = r2(dg - p.mpc * dtFixed);
+    const dy = r2(first * p.k);
+    const dt = r2(dtFixed + p.t * dy);
+    const dc = r2(p.mpc * (dy - dt));
+    const di = r2(p.mpi * dy);
+    const dim = r2(p.mpm * dy);
+    const dbd = r2(dg - dt);
+    if (![first, dy, dt, dc, di, dim].every(tenths)) return null;
+    const closedK = r2(1 / (1 - p.mpc - p.mpi));
+    const facts = [
+      changeFact("התוצר הלאומי", dy, [[r2(first * closedK), p.t ? "prop-tax" : "open-mpm"], [dg, "keynes-induced"], [r2(dy * 2), "calc"]]),
+      changeFact("הצריכה הפרטית", dc, [[r2(p.mpc * dy), p.t ? "prop-tax" : "keynes-tax-effect"], [0, "keynes-balanced"]], true),
+      ...(p.mpi ? [changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(p.mpi * dg), "keynes-induced"]], true)] : []),
+      ...(open ? [changeFact("היבוא", dim, [[0, "open-mpm"], [r2(p.mpm * dg), "keynes-induced"]])] : []),
+      ...(p.t ? [changeFact("הגירעון בתקציב", dbd, [[dg, "prop-tax"], [-dbd, "budget-sign"]])] : []),
+    ];
+    if (facts.length < 3) return null;
+    return question(
+      {
+        id: "l4-change",
+        lessonId: L4,
+        topic: open ? "משק פתוח: שינויים" : "מס יחסי: שינויים",
+        prompt: `במשק ${open ? "פתוח" : "סגור"} המצוי בשיווי משקל באבטלה, ${leakText(p)}. הממשלה מגדילה את הצריכה הציבורית ב־${money(dg)}${balanced ? " תוך שמירה על תקציב מאוזן (העלאת המסים הקבועים באותו סכום)" : ""}. איזו מהטענות הבאות נכונה בעקבות התערבות הממשלה?`,
+        explanation: `${mpeText(p)} השינוי הראשוני: ${balanced ? `${money(dg)} − ${dec(p.mpc)} × ${money(dg)} = ${money(first)}` : money(first)}. ΔY = ${money(first)} × ${dec(p.k)} = ${money(dy)}. ${p.t ? `המס היחסי: ΔT = ${dec(p.t)} × ${money(dy)} = ${money(r2(p.t * dy))}. ` : ""}ΔC = ${dec(p.mpc)} × (${money(dy)} − ${money(dt)}) = ${money(dc)}.${p.mpi ? ` ΔI = ${money(di)}.` : ""}${open ? ` ΔIM = ${dec(p.mpm)} × ${money(dy)} = ${money(dim)}.` : ""}${p.t ? ` הגירעון משתנה ב-ΔG − ΔT = ${money(dbd)}.` : ""}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+function pMultiplier(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: r() < 0.7, open: r() < 0.6 });
+    if (!p || (!p.t && !p.mpm)) return null;
+    return question(
+      {
+        id: "l4-multiplier",
+        lessonId: L4,
+        topic: "הנטייה השולית להוציא",
+        prompt: `במשק ${p.mpm ? "פתוח" : "סגור"} ${leakText(p)}. מהו המכפיל במשק זה?`,
+        explanation: `${mpeText(p)} ${p.t ? "המס היחסי מקטין את החלק של כל תוספת שהופך לצריכה. " : ""}${p.mpm ? "היבוא מדליף חלק מהביקוש החוצה. " : ""}שניהם מקטינים את המכפיל.`,
+      },
+      numberChoices(r, p.k, ([
+        [r2(1 / (1 - p.mpc - p.mpi)), p.t ? "prop-tax" : "open-mpm"],
+        [r2(1 / (1 - p.mpc * (1 - p.t) - p.mpi - p.mpm)), "open-mpm"],
+        [r2(1 / (1 - p.mpc)), "keynes-mpi"],
+        [r2(1 / p.mpe), "calc"],
+        [r2(p.k * 2), "calc"],
+        [r2(p.k + 0.5), "calc"],
+        [r2(p.k + 1), "calc"],
+        [r2(p.k - 0.5), "calc"],
+      ] as W[]).filter(([v]) => Number.isFinite(v) && v > 1 && v < 50 && tenths(v))),
+    );
+  });
+}
+
+/* banking */
+
+const RATIOS = [0.1, 0.2, 0.25, 0.4, 0.5];
+const pct = (v: number) => `${Math.round(v * 100)}%`;
+
+function bank(r: Rng) {
+  const R = pick(RATIOS, r);
+  const m = r2(1 / R);
+  const reserves = pick(steps(100, 2000, 100), r);
+  const cash = pick(steps(100, 1000, 100), r);
+  const deposits = r2(reserves * m);
+  const loans = r2(deposits - reserves);
+  return { R, m, reserves, cash, base: reserves + cash, deposits, loans, money: r2(deposits + cash) };
+}
+
+function bBasic(rng: Rng): SessionQuestion {
+  const b = bank(rng);
+  const facts = [
+    fact("הרזרבות בבנקים המסחריים", b.reserves, [[b.base, "bank-base"], [b.cash, "bank-base"]], stated, true),
+    fact("פקדונות העו\"ש", b.deposits, [[r2(b.base * b.m), "bank-base"], [b.loans, "bank-loans"]], stated, true),
+    fact("כמות ההלוואות", b.loans, [[b.deposits, "bank-loans"], [r2(b.loans + b.reserves * 2), "calc"]], stated, true),
+    fact("כמות הכסף במשק", b.money, [[b.deposits, "bank-money"], [b.base, "bank-money"], [r2(b.deposits + b.reserves), "bank-money"]], stated, true),
+  ];
+  return question(
+    {
+      id: "l4-bank-basic",
+      lessonId: L4,
+      topic: "מאזן הבנק",
+      prompt: `יחס הרזרבה בבנקים המסחריים עומד על ${pct(b.R)}, וידוע כי הבנקים תמיד עומדים ביחס הנדרש. בסיס הכסף במשק הוא ${money(b.base)} והמזומן בידי הציבור הוא ${money(b.cash)}. ${ask(rng)}`,
+      explanation: `מכפיל הפקדונות = 1 ÷ ${pct(b.R)} = ${dec(b.m)}. רזרבות = בסיס הכסף − מב"צ = ${money(b.base)} − ${money(b.cash)} = ${money(b.reserves)}. עו"ש = ${money(b.reserves)} × ${dec(b.m)} = ${money(b.deposits)}. הלוואות = ${money(b.deposits)} − ${money(b.reserves)} = ${money(b.loans)}. כמות הכסף = עו"ש + מב"צ = ${money(b.money)}.`,
+    },
+    bookletChoices(rng, facts),
+  );
+}
+
+function bReserveChange(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const b = bank(r);
+    const R2 = pick(RATIOS.filter((x) => x !== b.R), r);
+    const m2 = r2(1 / R2);
+    const deposits2 = r2(b.reserves * m2);
+    const dm = r2(deposits2 - b.deposits);
+    if (!Number.isInteger(deposits2)) return null;
+    const verb = (v: number) => (v > 0 ? "תגדל" : "תקטן");
+    const say = (v: number) => `כמות הכסף ${verb(v)} ב־${money(Math.abs(v))}.`;
+    const right = say(dm);
+    const wrong: [string, SlipId][] = [
+      [say(-dm), "bank-ratio"],
+      [say(r2((b.base) * (m2 - b.m))), "bank-base"],
+      [`הרזרבות ישתנו ל־${money(r2(b.deposits * R2))}.`, "bank-ratio"],
+      [`כמות הכסף לא תשתנה, כי בסיס הכסף לא השתנה.`, "bank-ratio"],
+      [say(r2(dm - b.cash)), "bank-money"],
+    ];
+    return question(
+      {
+        id: "l4-bank-ratio",
+        lessonId: L4,
+        topic: "שינוי ביחס הרזרבה",
+        prompt: `יחס הרזרבה בבנקים המסחריים עומד על ${pct(b.R)}. בסיס הכסף במשק הוא ${money(b.base)} והמזומן בידי הציבור הוא ${money(b.cash)}. הבנק המרכזי מחליט ${R2 > b.R ? "להגדיל" : "להקטין"} את יחס הרזרבה ל־${pct(R2)}, והציבור לא משנה את המזומן שבידיו. מה יקרה לכמות הכסף?`,
+        explanation: `הרזרבות לא משתנות: ${money(b.reserves)}. לפני: מכפיל ${dec(b.m)}, עו"ש ${money(b.deposits)}, כמות הכסף ${money(b.money)}. אחרי: מכפיל ${dec(m2)}, עו"ש ${money(deposits2)}, כמות הכסף ${money(r2(deposits2 + b.cash))}. השינוי: ${money(dm)}.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+const bInjection = (external: boolean) => (rng: Rng): SessionQuestion =>
+  attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const x = pick(steps(50, 800, 50), r);
+    const positive = r() < 0.6;
+    const s = positive ? 1 : -1;
+    const dRes = s * x;
+    const dDep = r2(dRes * m);
+    const dLoans = r2(dDep - dRes);
+    const dBase = external ? s * x : 0;
+    const dM = external ? dDep : r2(dDep - dRes);
+    const action = external
+      ? positive
+        ? `הבנק המרכזי קנה מהציבור אגרות חוב בסך ${money(x)}`
+        : `הבנק המרכזי מכר לציבור אגרות חוב בסך ${money(x)}`
+      : positive
+        ? `הציבור הפקיד בבנקים מזומן בסך ${money(x)}`
+        : `הציבור משך מהבנקים מזומן בסך ${money(x)}`;
+    const facts = [
+      changeFact("פקדונות העו\"ש", dDep, [[dRes, "bank-ratio"], [-dDep, "bank-direction"]], "plural"),
+      changeFact("ההלוואות", dLoans, [[dDep, "bank-loans"], [-dLoans, "bank-direction"]], "plural"),
+      changeFact("בסיס הכסף", dBase, external ? [[0, "bank-internal"], [dDep, "bank-base"]] : [[dRes, "bank-internal"], [-dRes, "bank-internal"]]),
+      changeFact("כמות הכסף", dM, external ? [[dRes, "bank-ratio"], [r2(dDep - dRes), "bank-internal"]] : [[dDep, "bank-internal"], [0, "bank-internal"]], true),
+    ];
+    return question(
+      {
+        id: external ? "l4-external" : "l4-internal",
+        lessonId: L4,
+        topic: external ? "עירוי חיצוני" : "עירוי פנימי",
+        prompt: `יחס הרזרבה בבנקים המסחריים עומד על ${pct(R)}, והבנקים תמיד עומדים ביחס הנדרש. ${action}. ${ask(r)}`,
+        explanation: `מכפיל הפקדונות = ${dec(m)}. ${external ? `עירוי חיצוני ${positive ? "חיובי" : "שלילי"}: הכסף ${positive ? "נכנס לרזרבות" : "יוצא מהרזרבות"}, והמב"צ לא משתנה.` : `עירוי פנימי ${positive ? "חיובי" : "שלילי"}: הכסף עובר ${positive ? "מהמב\"צ לרזרבות" : "מהרזרבות למב\"צ"}, ולכן בסיס הכסף לא משתנה.`} Δרזרבות = ${money(dRes)}, Δעו"ש = ${money(dRes)} × ${dec(m)} = ${money(dDep)}, Δהלוואות = ${money(dLoans)}. Δכמות הכסף = Δעו"ש + Δמב"צ = ${money(dDep)} + ${par(external ? 0 : -dRes)} = ${money(dM)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+
+function bOffset(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const x = pick(steps(50, 600, 50), r);
+    const deposit = r() < 0.5;
+    const dM = r2((deposit ? 1 : -1) * x * (m - 1));
+    const need = r2(-dM / m);
+    if (!tenths(need) || need === 0) return null;
+    const say = (v: number) => (v > 0 ? `לקנות מהציבור אגרות חוב בסך ${money(v)}.` : `למכור לציבור אגרות חוב בסך ${money(-v)}.`);
+    const right = say(need);
+    const wrong: [string, SlipId][] = [
+      [say(-need), "bank-direction"],
+      [say(-dM), "bank-ratio"],
+      [say(r2(-x)), "bank-internal"],
+      [say(dM), "bank-direction"],
+      [`להגדיל את יחס הרזרבה ל־${pct(Math.min(R * 2, 0.5))}.`, "bank-ratio"],
+    ];
+    return question(
+      {
+        id: "l4-offset",
+        lessonId: L4,
+        topic: "נטרול שינוי",
+        prompt: `יחס הרזרבה בבנקים המסחריים עומד על ${pct(R)}. הציבור ${deposit ? "הפקיד בבנקים" : "משך מהבנקים"} מזומן בסך ${money(x)}. מה צריך לעשות הבנק המרכזי, בעירוי חיצוני, כדי שכמות הכסף במשק לא תשתנה?`,
+        explanation: `עירוי פנימי ${deposit ? "חיובי" : "שלילי"}: Δרזרבות = ${money(deposit ? x : -x)}, Δעו"ש = ${money(r2((deposit ? x : -x) * m))}, Δמב"צ = ${money(deposit ? -x : x)}, ולכן כמות הכסף ${dM > 0 ? "גדלה" : "קטנה"} ב-${money(Math.abs(dM))}. כדי לנטרל: ${money(Math.abs(dM))} ÷ ${dec(m)} = ${money(Math.abs(need))}, ${need < 0 ? "במכירת אג\"ח (עירוי חיצוני שלילי)" : "בקניית אג\"ח (עירוי חיצוני חיובי)"}.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+function bConcepts(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["בעירוי פנימי חיובי, בסיס הכסף אינו משתנה וכמות הכסף גדלה.", "bank-internal"],
+    ["בעירוי חיצוני חיובי הבנק המרכזי קונה מהציבור אג\"ח או מט\"ח, והכסף נכנס לרזרבות.", "bank-direction"],
+    ["הגדלת יחס הרזרבה מקטינה את מכפיל הפקדונות ואת כמות הכסף, בלי לשנות את הרזרבות.", "bank-ratio"],
+    ["בסיס הכסף הוא סכום הרזרבות והמזומן בידי הציבור.", "bank-base"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["בעירוי פנימי חיובי בסיס הכסף גדל.", "bank-internal"],
+    ["בעירוי חיצוני חיובי הבנק המרכזי מוכר לציבור אג\"ח, והכסף נכנס לרזרבות.", "bank-direction"],
+    ["כמות הכסף היא סכום הרזרבות והמזומן בידי הציבור.", "bank-money"],
+    ["הגדלת יחס הרזרבה מגדילה את מכפיל הפקדונות.", "bank-ratio"],
+    ["כשהציבור מושך מזומן מהבנקים, כמות הכסף לא משתנה כי הכסף רק עבר לידי הציבור.", "bank-internal"],
+    ["מכפיל הפקדונות שווה ליחס הרזרבה.", "bank-ratio"],
+    ["בעירוי חיצוני שלילי בסיס הכסף לא משתנה.", "bank-direction"],
+  ];
+  return question(
+    {
+      id: "l4-bank-concepts",
+      lessonId: L4,
+      topic: "המערכת הבנקאית",
+      prompt: `איזה מההיגדים הבאים, המתייחסים למערכת הבנקאית, הוא הנכון ביותר?`,
+      explanation: `בסיס הכסף = רזרבות + מב"צ, וכמות הכסף = עו"ש + מב"צ. עירוי חיצוני (קנייה או מכירה של אג"ח ומט"ח בידי הבנק המרכזי) משנה את בסיס הכסף. עירוי פנימי (הפקדה או משיכה של הציבור) לא משנה את הבסיס, אבל משנה את כמות הכסף. יחס רזרבה גבוה יותר פירושו מכפיל קטן יותר.`,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -1819,6 +2123,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kCompare,
     kFullEmployment,
   ],
+  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
