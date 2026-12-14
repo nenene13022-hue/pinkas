@@ -6,7 +6,7 @@ import type { SessionQuestion } from "../lib/quiz-session.ts";
 import { sideTotal } from "../lib/reports.ts";
 import { slipText } from "../lib/slips.ts";
 
-const LESSONS = ["national-accounts", "consumption", "keynes"];
+const LESSONS = ["national-accounts", "consumption", "keynes", "open-banks"];
 const SEEDS = 300;
 
 function draws(lessonId: string) {
