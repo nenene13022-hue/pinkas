@@ -2077,6 +2077,176 @@ function bConcepts(rng: Rng): SessionQuestion {
   );
 }
 
+/* lesson 4, homework 3 questions 23–35 */
+
+function deficitFact(v: number, wrongs: W[]) {
+  return changeFact("הגירעון בתקציב הממשלה", v, wrongs);
+}
+
+/** A fixed tax added on top of a proportional tax (questions 26–28). */
+function pFixedTax(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: false });
+    if (!p) return null;
+    const x = pick(steps(10, 200, 10), r);
+    const first = r2(-p.mpc * x);
+    const dy = r2(first * p.k);
+    const dt = r2(x + p.t * dy);
+    const dc = r2(p.mpc * (dy - dt));
+    const di = r2(p.mpi * dy);
+    if (![first, dy, dt, dc, di].every(tenths)) return null;
+    const facts = [
+      changeFact("התוצר הלאומי", dy, [[r2(first / (1 - p.mpc - p.mpi)), "prop-tax"], [first, "keynes-induced"], [-x, "keynes-tax-effect"]]),
+      changeFact("הצריכה הפרטית", dc, [[first, "keynes-induced"], [r2(p.mpc * dy), "prop-tax"], [dy, "calc"]], true),
+      ...(p.mpi ? [changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(p.mpi * first), "keynes-induced"]], true)] : []),
+      deficitFact(-dt, [[-x, "prop-tax"], [0, "prop-tax"], [dt, "budget-sign"], [r2(-x - p.t * dy), "prop-tax"]]),
+    ];
+    return question(
+      {
+        id: "l4-fixed-tax",
+        lessonId: L4,
+        topic: "מס קבוע על מס יחסי",
+        prompt: `משק סגור מצוי בשיווי משקל באבטלה. ${leakText(p)}, ואין מסים קבועים. הממשלה מחליטה להטיל, בנוסף למס היחסי, מס קבוע בסכום של ${money(x)}. איזו מהטענות הבאות נכונה?`,
+        explanation: `${mpeText(p)} השינוי הראשוני: −${dec(p.mpc)} × ${money(x)} = ${money(first)}. ΔY = ${money(first)} × ${dec(p.k)} = ${money(dy)}. המסים משתנים פעמיים: +${money(x)} מהמס הקבוע, ו-${dec(p.t)} × ${par(dy)} = ${money(r2(p.t * dy))} מהמס היחסי, ביחד ${money(dt)}. הגירעון משתנה ב-ΔG − ΔT = ${money(-dt)}. ΔC = ${dec(p.mpc)} × (${money(dy)} − ${money(dt)}) = ${money(dc)}.${p.mpi ? ` ΔI = ${dec(p.mpi)} × ${par(dy)} = ${money(di)}.` : ""}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** Spending financed by an equal fixed tax, with a proportional tax too (questions 29–30). */
+function pBalancedProp(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: false });
+    if (!p) return null;
+    const x = pick(steps(50, 500, 50), r);
+    const first = r2(x - p.mpc * x);
+    const dy = r2(first * p.k);
+    const dt = r2(x + p.t * dy);
+    const sg = r2(dt - x);
+    const dc = r2(p.mpc * (dy - dt));
+    const di = r2(p.mpi * dy);
+    if (![first, dy, dt, dc, di].every(tenths)) return null;
+    const facts = [
+      changeFact("התוצר של שיווי משקל", dy, [[x, "keynes-balanced"], [r2(x * p.k), "keynes-balanced"], [-dy, "calc"]]),
+      words(sg > 0 ? `בתקציב הממשלה ייווצר עודף בסך ${money(sg)}` : "תקציב הממשלה יישאר מאוזן", [["תקציב הממשלה יישאר מאוזן", "prop-tax"], [`בתקציב הממשלה ייווצר גירעון בסך ${money(sg)}`, "budget-sign"]]),
+      changeFact("הצריכה הפרטית", dc, [[r2(p.mpc * (dy - x)), "prop-tax"], [0, "keynes-balanced"]], true),
+      ...(p.mpi ? [changeFact("ההשקעה הנקייה במשק", di, [[0, "keynes-mpi"], [r2(p.mpi * x), "keynes-induced"]], true)] : []),
+    ];
+    return question(
+      {
+        id: "l4-balanced-prop",
+        lessonId: L4,
+        topic: "תקציב מאוזן עם מס יחסי",
+        prompt: `משק סגור מצוי בשיווי משקל באבטלה, ובמצב המוצא תקציב הממשלה מאוזן. ${leakText(p)}. הממשלה מחליטה להגדיל את הצריכה הציבורית ב־${money(x)} ולממן זאת באמצעות הטלת מס קבוע בסכום זהה. מה יקרה במשק כתוצאה מכך?`,
+        explanation: `${mpeText(p)} השינוי הראשוני: ${money(x)} − ${dec(p.mpc)} × ${money(x)} = ${money(first)}, ולכן ΔY = ${money(dy)}. המס היחסי מוסיף ${dec(p.t)} × ${money(dy)} = ${money(r2(p.t * dy))} על המס הקבוע, ולכן ΔT = ${money(dt)} מול ΔG = ${money(x)}: ${sg > 0 ? `עודף של ${money(sg)}` : "התקציב נשאר מאוזן"}. ΔC = ${dec(p.mpc)} × (${money(dy)} − ${money(dt)}) = ${money(dc)}.${p.mpi ? ` ΔI = ${dec(p.mpi)} × ${money(dy)} = ${money(di)}.` : ""}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** How much spending closes the output gap with a proportional tax (questions 25, 30). */
+function pGapPolicy(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: false });
+    if (!p) return null;
+    const need = pick(steps(50, 1000, 50), r);
+    const og = r2(need * p.k);
+    const ys = pick(steps(2000, 8000, 500), r);
+    if (!Number.isInteger(og)) return null;
+    const say = (v: number) => `להגדיל את הוצאותיה ב־${money(v)}.`;
+    const closedK = r2(1 / (1 - p.mpc - p.mpi));
+    const right = say(need);
+    const wrong: [string, SlipId][] = [
+      [say(og), "gap-size"],
+      [say(r2(og / closedK)), "prop-tax"],
+      [say(r2(need * 1.5)), "calc"],
+      [say(r2(need / 2)), "calc"],
+      [`להגדיל את הוצאותיה ב־${money(need)} ולהטיל מס קבוע בסכום זהה.`, "keynes-balanced"],
+    ];
+    return question(
+      {
+        id: "l4-gap-policy",
+        lessonId: L4,
+        topic: "סגירת פער עם מס יחסי",
+        prompt: `רמת התוצר בשיווי משקל במשק סגור היא ${money(ys)}, ורמת התוצר בתעסוקה מלאה היא ${money(ys + og)}. ${leakText(p)}. על מנת להביא את המשק למצב של תעסוקה מלאה, על הממשלה –`,
+        explanation: `${mpeText(p)} פער התוצר ${money(og)}. הפער הדפלציוני = ${money(og)} ÷ ${dec(p.k)} = ${money(need)}, וזו התוספת להוצאות שסוגרת אותו. בלי לשים לב למס היחסי היו מקבלים מכפיל ${dec(closedK)} ותשובה אחרת.`,
+      },
+      singleChoices(r, right, wrong.filter(([t]) => t !== right)),
+    );
+  });
+}
+
+/** Infer MPM from the multiplier, then the change in the import surplus (question 35). */
+function pImportFromK(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.8, 0.9], r);
+    const k = pick([2, 2.5, 4, 5], r);
+    const mpm = r2(mpc - (1 - 1 / k));
+    if (mpm <= 0 || !tenths(mpm * 10)) return null;
+    const dg = pick(steps(100, 800, 100), r);
+    const dy = r2(dg * k);
+    const dim = r2(mpm * dy);
+    if (!tenths(dim)) return null;
+    const right = `יגדל ב־${money(dim)}.`;
+    const wrong: [string, SlipId][] = [
+      ["חסרים נתונים על מנת לקבוע את השינוי בעודף היבוא.", "open-mpm"],
+      ["לא ישתנה.", "open-mpm"],
+      [`יקטן ב־${money(dg)}.`, "surplus-sign"],
+      [`יגדל ב־${money(r2(dim / 2.5))}.`, "calc"],
+      [`יגדל ב־${money(r2((1 - mpc) * dy))}.`, "open-mpm"],
+      [`יגדל ב־${money(dg)}.`, "keynes-induced"],
+    ];
+    return question(
+      {
+        id: "l4-import-from-k",
+        lessonId: L4,
+        topic: "משק פתוח: היבוא",
+        prompt: `משק פתוח, שבו עודף יבוא, מצוי בשיווי משקל באבטלה. ידוע כי המכפיל הקיינסיאני הוא ${dec(k)}. הצריכה הציבורית, המסים, היצוא והביקוש להשקעה אינם תלויים ברמת התוצר הלאומי, והנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}. הממשלה מגדילה את הצריכה הציבורית ב־${money(dg)}, וכל התוספת מקומית וממומנת באג"ח. מה יקרה לעודף היבוא?`,
+        explanation: `k = ${dec(k)}, ולכן MPE = 1 − 1/${dec(k)} = ${dec(r2(1 - 1 / k))}. כאן MPE = MPC − MPM, ולכן MPM = ${dec(mpc)} − ${dec(r2(1 - 1 / k))} = ${dec(mpm)}. ΔY = ${money(dg)} × ${dec(k)} = ${money(dy)}, וΔIM = ${dec(mpm)} × ${money(dy)} = ${money(dim)}. היצוא קבוע, ולכן עודף היבוא גדל ב-${money(dim)}.`,
+      },
+      singleChoices(r, right, wrong.filter(([t]) => t !== right)),
+    );
+  });
+}
+
+/** Equilibrium with a proportional tax against full employment (question 24). */
+function pFullEmployment(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: false });
+    if (!p || p.mpi) return null;
+    const a = pick(steps(100, 800, 50), r);
+    const i0 = pick(steps(100, 500, 50), r);
+    const g = pick(steps(200, 800, 50), r);
+    const auto = a + i0 + g;
+    const y = r2(auto * p.k);
+    const tax = r2(p.t * y);
+    const sg = r2(tax - g);
+    const gapG = pick(steps(50, 300, 50), r);
+    const yf = r2(y + gapG * p.k);
+    if (![y, yf].every(Number.isInteger) || !tenths(tax) || sg === 0) return null;
+    const right = `המשק יהיה בשיווי משקל באבטלה ברמת תוצר של ${money(y)}, ו${budgetText(sg)}.`;
+    const wrong: [string, SlipId][] = [
+      [`המשק יהיה בשיווי משקל בתעסוקה מלאה ברמת תוצר של ${money(yf)}, ו${budgetText(r2(p.t * yf - g))}.`, "gap-type"],
+      [`המשק יהיה בשיווי משקל באבטלה ברמת תוצר של ${money(y)}, ו${budgetText(-sg)}.`, "budget-sign"],
+      ["תוצר שיווי המשקל גבוה מתוצר התעסוקה המלאה, ועל כן קיים במשק פער אינפלציוני.", "gap-type"],
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(r2(yf - y))} ותממן זאת באג"ח, המשק יגיע לשיווי משקל בתעסוקה מלאה.`, "gap-size"],
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(gapG)} ותממן את התוספת במס קבוע באותו סכום, המשק יגיע לשיווי משקל בתעסוקה מלאה.`, "keynes-balanced"],
+    ];
+    return question(
+      {
+        id: "l4-prop-full-employment",
+        lessonId: L4,
+        topic: "מס יחסי ותעסוקה מלאה",
+        prompt: `להלן נתונים על משק סגור: C = ${money(a)} + ${dec(p.mpc)}Yd, I = ${money(i0)}, G = ${money(g)}. הממשלה גובה מס בשיעור ${Math.round(p.t * 100)}% מהתוצר הלאומי, ורמת התוצר הלאומי של תעסוקה מלאה היא ${money(yf)}. בהתייחס לנתונים שלעיל, איזה מההיגדים הבאים הוא הנכון ביותר?`,
+        explanation: `C = ${money(a)} + ${dec(r2(p.mpc * (1 - p.t)))}Y. AD = ${money(auto)} + ${dec(p.mpe)}Y, ולכן Y* = ${money(auto)} ÷ ${dec(r2(1 - p.mpe))} = ${money(y)}, נמוך מ-Yf: אבטלה. T = ${dec(p.t)} × ${money(y)} = ${money(tax)} מול G = ${money(g)}: ${budgetText(sg)}. לסגירת פער התוצר (${money(r2(yf - y))}) צריך להגדיל את G ב-${money(gapG)} באג"ח.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -2123,7 +2293,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kCompare,
     kFullEmployment,
   ],
-  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts],
+  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
