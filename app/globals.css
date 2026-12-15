@@ -322,6 +322,12 @@
   font-size: 1.12em;
   color: var(--foreground);
 }
+/* An equation inside a Hebrew sentence keeps its own left-to-right order, on one line. */
+.prose-lesson :not(.katex-display) > .katex {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+}
 .prose-lesson .katex-display {
   direction: ltr;
   margin: 0.85rem 0;

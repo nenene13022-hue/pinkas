@@ -2513,6 +2513,51 @@ function pGapBudget(rng: Rng): SessionQuestion {
   });
 }
 
+/** Starting balance and a ratio change, "which is not true" (banks, example 1 in class). */
+function bLevelsWhichFalse(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const b = bank(r);
+    const R2 = pick(RATIOS.filter((x) => x !== b.R), r);
+    const m2 = r2(1 / R2);
+    const dep2 = r2(b.reserves * m2);
+    const dM = r2(dep2 - b.deposits);
+    const trapValue = r2(b.deposits * R2);
+    if (!Number.isInteger(dep2) || !Number.isInteger(trapValue) || trapValue === b.reserves) return null;
+    const move = R2 > b.R ? (R2 === r2(b.R * 2) ? "יגדיל את יחס הרזרבה פי שניים" : `יעלה את יחס הרזרבה ל־${pct(R2)}`) : `יוריד את יחס הרזרבה ל־${pct(R2)}`;
+    type Line = { say: (v: number) => string; value: number; wrong: number; work: string };
+    const lines: Line[] = [
+      { say: (v) => `כמות הכסף היא ${money(v)}.`, value: b.money, wrong: b.deposits, work: `כמות הכסף = עו"ש + מב"צ = ${money(b.deposits)} + ${money(b.cash)} = ${money(b.money)}` },
+      { say: (v) => `הרזרבות בבנקים המסחריים הן ${money(v)}.`, value: b.reserves, wrong: b.base, work: `רזרבות = בסיס הכסף − מב"צ = ${money(b.base)} − ${money(b.cash)} = ${money(b.reserves)}` },
+      { say: (v) => `כמות ההלוואות היא ${money(v)}.`, value: b.loans, wrong: b.deposits, work: `הלוואות = עו"ש − רזרבות = ${money(b.deposits)} − ${money(b.reserves)} = ${money(b.loans)}` },
+      { say: (v) => `פקדונות העו"ש הם ${money(v)}.`, value: b.deposits, wrong: r2(b.base * b.m), work: `עו"ש = ${money(b.reserves)} × ${dec(b.m)} = ${money(b.deposits)}` },
+      {
+        say: (v) => `אם הבנק המרכזי ${move}, כמות הכסף ${verbM(v)} ב־${money(Math.abs(v))}.`,
+        value: dM,
+        wrong: r2(b.base * (m2 - b.m)),
+        work: `ביחס של ${pct(R2)} המכפיל הוא ${dec(m2)}. הרזרבות נשארות ${money(b.reserves)}, העו"ש החדש = ${money(b.reserves)} × ${dec(m2)} = ${money(dep2)}, ולכן כמות הכסף משתנה ב־${money(dM)}`,
+      },
+    ];
+    const trap = r() < 0.55;
+    const badIndex = Math.floor(r() * lines.length);
+    const bad = lines[badIndex];
+    if (!trap && (bad.wrong === bad.value || Math.sign(bad.wrong) !== Math.sign(bad.value))) return null;
+    const right = trap
+      ? `אם הבנק המרכזי ${move}, הרזרבות ישתנו ל־${money(trapValue)}.`
+      : bad.say(bad.wrong);
+    const trues = (trap ? shuffleWith(lines, r).slice(0, 4) : lines.filter((l) => l !== bad)).map((l): [string, SlipId] => [l.say(l.value), "bank-false-pick"]);
+    return question(
+      {
+        id: "l4-bank-which-false",
+        lessonId: L4,
+        topic: "מצב מוצא: מה לא נכון",
+        prompt: `יחס הרזרבה בענף הבנקאות הוא ${pct(b.R)}, והבנקים תמיד עומדים ביחס הנדרש. בסיס הכסף ${money(b.base)}, והמזומן בידי הציבור ${money(b.cash)}. איזו מהטענות הבאות אינה נכונה?`,
+        explanation: `מכפיל = ${dec(b.m)}. ${lines.map((l) => l.work).join(". ")}. ${trap ? `שינוי ביחס הרזרבה לא משנה את הרזרבות: הן נשארות ${money(b.reserves)} ולא ${money(trapValue)}. משתנים רק העו"ש וההלוואות.` : `לכן הטענה "${bad.say(bad.wrong)}" אינה נכונה: הערך הנכון הוא ${money(bad.value)}.`}`,
+      },
+      singleChoices(r, right, trues),
+    );
+  });
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -2559,7 +2604,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kCompare,
     kFullEmployment,
   ],
-  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget],
+  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
