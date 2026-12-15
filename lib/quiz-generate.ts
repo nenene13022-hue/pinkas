@@ -80,7 +80,8 @@ function verbFor(label: string) {
 }
 
 type Wrong = { text: string; slip: SlipId };
-type Fact = { right: string; wrong: Wrong[] };
+/** `subject` names what the fact measures, for the "cannot be computed" distractor. */
+type Fact = { right: string; wrong: Wrong[]; subject?: string };
 /** A wrong figure, and the slip that produces it. */
 type W = [number, SlipId];
 
@@ -97,6 +98,7 @@ function fact(label: string, value: number, wrongs: W[], format: (value: number)
   const right = say(value);
   return {
     right,
+    subject: label,
     wrong: uniqueWrongs(
       right,
       wrongs
@@ -172,9 +174,9 @@ function bookletChoices(rng: Rng, facts: Fact[]): Built {
   const need = mode === "none-wrong" ? 3 : 4;
   const keys = new Set([truth.key]);
   const falses: Option[] = [];
-  if (mode !== "none-correct" && rng() < 0.3) {
-    const label = pick(facts, rng).right.replace(/ (היא|הוא|הם)? ?[-(\d].*$/, "").replace(/^ה/, "");
-    falses.push({ text: `לא ניתן לחשב את ה${label} משום שחסרים נתונים.`, key: "missing", slip: "enough-data" });
+  const named = facts.map((item) => item.subject).filter((subject): subject is string => !!subject && !/^ב|ב$|\d/.test(subject));
+  if (mode !== "none-correct" && named.length > 0 && rng() < 0.3) {
+    falses.push({ text: `לא ניתן לחשב את ${pick(named, rng)} משום שחסרים נתונים.`, key: "missing", slip: "enough-data" });
   }
   for (let index = 0; index < 600 && falses.length < need; index += 1) {
     const option = sentence(rng, facts, size, pick(usable, rng));
@@ -1543,7 +1545,7 @@ function changeFact(subject: string, value: number, wrongs: W[], form: Form = fa
     form === "plural" ? ["יגדלו", "יקטנו", "לא ישתנו"] : form ? ["תגדל", "תקטן", "לא תשתנה"] : ["יגדל", "יקטן", "לא ישתנה"];
   const say = (v: number) => (v === 0 ? `${subject} ${none}` : `${subject} ${v > 0 ? up : down} ב־${money(Math.abs(v))}`);
   const right = say(value);
-  return { right, wrong: uniqueWrongs(right, wrongs.filter(([v]) => Number.isFinite(v) && tenths(v)).map(([v, slip]) => ({ text: say(r2(v)), slip }))) };
+  return { right, subject, wrong: uniqueWrongs(right, wrongs.filter(([v]) => Number.isFinite(v) && tenths(v)).map(([v, slip]) => ({ text: say(r2(v)), slip }))) };
 }
 
 function kSpending(rng: Rng): SessionQuestion {
@@ -2247,6 +2249,270 @@ function pFullEmployment(rng: Rng): SessionQuestion {
   });
 }
 
+/* exercise 4 and the summary exercise */
+
+const verbM = (v: number) => (v > 0 ? "תגדל" : "תקטן");
+
+type BankEvent = { text: string; dRes: number; dCash: number; external: boolean };
+
+/** An injection: external moves only the reserves, internal moves cash the other way. */
+function bankEvent(r: Rng, external: boolean, x: number, positive: boolean): BankEvent {
+  const s = positive ? 1 : -1;
+  if (external) {
+    const kind = pick(["bonds", "forex", "makam"] as const, r);
+    const item = kind === "bonds" ? "אגרות חוב" : kind === "forex" ? "מט\"ח" : "מק\"ם";
+    const text = positive ? `הבנק המרכזי קנה מהציבור ${item} בסך ${money(x)}` : `הבנק המרכזי מכר לציבור ${item} בסך ${money(x)}`;
+    return { text, dRes: s * x, dCash: 0, external };
+  }
+  const text = positive
+    ? pick([`הציבור הפקיד בבנקים מזומן בסך ${money(x)}`, `הציבור החליט להקטין את המזומן שבידיו ב־${money(x)} ולהפקיד אותו`], r)
+    : pick([`הציבור החליט למשוך מפקדונות העו"ש סכום של ${money(x)}`, `הציבור החליט להגדיל את המזומן שבידיו ב־${money(x)}`], r);
+  return { text, dRes: s * x, dCash: -s * x, external };
+}
+
+/** One internal and one external injection together (exercise 4, questions 7–8). */
+function bTwoInjections(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const x1 = pick(steps(50, 600, 50), r);
+    const x2 = r() < 0.3 ? x1 : pick(steps(50, 600, 50), r);
+    const inner = bankEvent(r, false, x1, r() < 0.5);
+    const outer = bankEvent(r, true, x2, r() < 0.5);
+    const dRes = inner.dRes + outer.dRes;
+    const dDep = r2(dRes * m);
+    const dCash = inner.dCash;
+    const dM = r2(dDep + dCash);
+    const dBase = dRes + dCash;
+    const dLoans = r2(dDep - dRes);
+    if (![dDep, dM, dLoans].every(tenths)) return null;
+    const facts = [
+      changeFact("כמות הכסף", dM, [[dDep, "bank-money"], [-dM, "bank-direction"], [r2(outer.dRes * m), "bank-internal"], [r2(dDep - dCash), "bank-internal"]], true),
+      changeFact("בסיס הכסף", dBase, [[dRes, "bank-internal"], [-dBase, "bank-direction"], [r2(dBase * m), "bank-base"]]),
+      changeFact("פקדונות העו\"ש", dDep, [[dRes, "bank-ratio"], [r2(outer.dRes * m), "bank-internal"], [r2((outer.dRes - inner.dRes) * m), "bank-direction"]], "plural"),
+      changeFact("ההלוואות", dLoans, [[dDep, "bank-loans"], [-dLoans, "bank-direction"]], "plural"),
+    ];
+    const order = r() < 0.5 ? [outer, inner] : [inner, outer];
+    return question(
+      {
+        id: "l4-two-injections",
+        lessonId: L4,
+        topic: "עירוי פנימי וחיצוני יחד",
+        prompt: `בענף הבנקאות נתון יחס רזרבה של ${pct(R)}, והבנקים תמיד עומדים בדיוק ביחס הנדרש. ${order[0].text}, ובמקביל ${order[1].text}. בעקבות שני השינויים –`,
+        explanation: `מכפיל = ${dec(m)}. הפעולה החיצונית: Δרזרבות = ${money(outer.dRes)}, והמזומן לא זז. הפעולה הפנימית: Δרזרבות = ${money(inner.dRes)}, Δמזומן = ${money(dCash)}. סך Δרזרבות = ${money(dRes)}, ולכן Δעו"ש = ${money(dRes)} × ${dec(m)} = ${money(dDep)} וΔהלוואות = ${money(dLoans)}. Δכמות הכסף = ${money(dDep)} + ${par(dCash)} = ${money(dM)}. Δבסיס הכסף = ${money(dRes)} + ${par(dCash)} = ${money(dBase)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+type Scenario = { text: (v: number) => string; value: number; work: string; wrong: number[] };
+
+/** "Which statement is not true" about injections (exercise 4, questions 9–10). */
+function bWhichFalse(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const x = pick([100, 200, 500, 1000], r);
+    const ext = (s: number) => `עירוי חיצוני ${s > 0 ? "חיובי" : "שלילי"} בסך ${money(x)}`;
+    const int = (s: number) => `עירוי פנימי ${s > 0 ? "חיובי" : "שלילי"} בסך ${money(x)}`;
+    const sayM = (v: number) => (v === 0 ? "כמות אמצעי התשלום לא תשתנה" : `כמות אמצעי התשלום ${verbM(v)} ב־${money(Math.abs(v))}`);
+    const pool: Scenario[] = [];
+    for (const s of [1, -1]) {
+      const vExt = r2(s * x * m);
+      pool.push({ text: (v) => `אם יחול ${ext(s)}, ${sayM(v)}.`, value: vExt, work: `Δרזרבות = ${money(s * x)}, Δעו"ש = ${money(vExt)}, והמזומן לא זז`, wrong: [r2(vExt - s * x), s * x] });
+      const vInt = r2(s * x * (m - 1));
+      pool.push({ text: (v) => `אם יחול ${int(s)}, ${sayM(v)}.`, value: vInt, work: `Δרזרבות = ${money(s * x)}, Δעו"ש = ${money(r2(s * x * m))}, Δמזומן = ${money(-s * x)}`, wrong: [r2(s * x * m), 0] });
+      for (const t of [1, -1]) {
+        const v = r2((s + t) * x * m - t * x);
+        pool.push({
+          text: (w) => `אם יחול ${ext(s)} וגם ${int(t)}, ${sayM(w)}.`,
+          value: v,
+          work: `Δרזרבות = ${money((s + t) * x)}, Δעו"ש = ${money(r2((s + t) * x * m))}, Δמזומן = ${money(-t * x)}`,
+          wrong: [r2((s + t) * x * m), r2(v + 2 * t * x)],
+        });
+      }
+    }
+    const picked = shuffleWith(pool, r).slice(0, 5);
+    const bad = picked[Math.floor(r() * 5)];
+    const wrongValue = pick(bad.wrong.filter((w) => w !== bad.value && tenths(w)), r);
+    if (wrongValue === undefined) return null;
+    const right = bad.text(wrongValue);
+    const trues: [string, SlipId][] = picked.filter((s) => s !== bad).map((s) => [s.text(s.value), "bank-false-pick"]);
+    return question(
+      {
+        id: "l4-which-false",
+        lessonId: L4,
+        topic: "איזה משפט אינו נכון",
+        prompt: `מערכת הבנקים שומרת תמיד על יחס רזרבה של ${pct(R)} כנגד פקדונות העו"ש, שהם הפקדונות היחידים במערכת. הציבור מחזיק בידיו מזומן וגם פקדונות עו"ש. איזה מהמשפטים הבאים אינו נכון?`,
+        explanation: `מכפיל = 1 ÷ ${pct(R)} = ${dec(m)}. בעירוי חיצוני המזומן לא זז; בעירוי פנימי המזומן זז הפוך לרזרבות. במשפט שאינו נכון: ${bad.work}, ולכן ${sayM(bad.value)} ולא ${wrongValue === 0 ? "תישאר ללא שינוי" : `ב־${money(Math.abs(wrongValue))}`}. שאר המשפטים נכונים.`,
+      },
+      singleChoices(r, right, trues),
+    );
+  });
+}
+
+/** Neutralise external (and sometimes internal) changes with bonds (summary 6, exercise 4 question 14). */
+function bOffsetMixed(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const e = pick(steps(20, 300, 10), r) * (r() < 0.5 ? 1 : -1);
+    const withCash = r() < 0.6;
+    const c = withCash ? pick(steps(10, 100, 10), r) * (r() < 0.5 ? 1 : -1) : 0;
+    const kind = pick(["forex", "loan"] as const, r);
+    if (kind === "loan" && e < 0) return null;
+    const first =
+      kind === "loan"
+        ? `הממשלה לוותה מהבנק המרכזי ${money(e)} מיליון ₪ כדי לפדות אג"ח ממשלתיות שהיו בידי הציבור והגיע מועד פירעונן`
+        : e > 0
+          ? `הבנק המרכזי קנה מט"ח בשוק החופשי בסכום של ${money(e)} מיליון ₪`
+          : `הבנק המרכזי מכר מט"ח בשוק החופשי בסכום של ${money(-e)} מיליון ₪`;
+    const second = c === 0 ? "" : ` במקביל הציבור ${c > 0 ? "מגדיל" : "מקטין"} את כמות המזומן שבידיו ב־${money(Math.abs(c))} מיליון ₪.`;
+    const dRes = e - c;
+    const dDep = r2(dRes * m);
+    const dM = r2(dDep + c);
+    const need = r2(-dM / m);
+    if (!tenths(need) || need === 0) return null;
+    const say = (v: number) => (v > 0 ? `לקנות מהציבור אג"ח בסך ${money(v)} מיליון ₪.` : `למכור לציבור אג"ח בסך ${money(-v)} מיליון ₪.`);
+    const right = say(need);
+    const wrong: [string, SlipId][] = [
+      [say(-need), "bank-direction"],
+      [say(-e), "bank-internal"],
+      [say(r2(-dM)), "bank-offset"],
+      [say(r2(-e / m)), "bank-offset"],
+      [say(r2(-e * m)), "bank-offset"],
+      [say(r2(-dRes)), "bank-internal"],
+      ["לא לעשות דבר.", "bank-direction"],
+    ];
+    return question(
+      {
+        id: "l4-offset-mixed",
+        lessonId: L4,
+        topic: "נטרול עירוי חיצוני",
+        prompt: `יחס הרזרבה הנדרש על פקדונות עו"ש הוא ${pct(R)}, ומערכת הבנקים שומרת עליו תמיד. ${first}.${second} הבנק המרכזי רוצה שבסך הכול לא יחול שינוי בכמות הכסף. מה עליו לעשות?`,
+        explanation: `${kind === "loan" ? "פדיון האג\"ח בכסף מהבנק המרכזי הוא עירוי חיצוני חיובי" : e > 0 ? "קניית מט\"ח היא עירוי חיצוני חיובי (כמו קניית אג\"ח)" : "מכירת מט\"ח היא עירוי חיצוני שלילי (כמו מכירת אג\"ח)"}: רזרבות ${money(e)}.${c === 0 ? "" : ` ${c > 0 ? "הגדלת" : "הקטנת"} המזומן היא עירוי פנימי ${c > 0 ? "שלילי" : "חיובי"}: רזרבות ${money(-c)}, מזומן ${money(c)}.`} סך Δרזרבות = ${money(dRes)}, Δעו"ש = ${money(dDep)}, Δכמות הכסף = ${money(dM)}. הנטרול הוא עירוי חיצוני, שבו המזומן לא זז: ${money(Math.abs(dM))} ÷ ${dec(m)} = ${money(Math.abs(need))}, כלומר ${need > 0 ? "לקנות" : "למכור"} אג"ח.${c === 0 ? " כששתי הפעולות חיצוניות, הנטרול שווה לשינוי עצמו ולא צריך את המכפיל." : ""}`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+const pctFine = (v: number) => `${String(Number((v * 100).toFixed(2)))}%`;
+
+/** A cash change, offset by a new reserve ratio (summary exercise, question 5). */
+function bRatioToHold(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick([0.2, 0.25], r);
+    const reserves = pick(steps(400, 1200, 100), r);
+    const deposits = r2(reserves / R);
+    const loans = deposits - reserves;
+    const cash = pick(steps(300, 1000, 100), r);
+    const up = r() < 0.7;
+    const dc = (up ? 1 : -1) * pick(steps(100, 300, 50), r);
+    const M = deposits + cash;
+    const res2 = reserves - dc;
+    const cash2 = cash + dc;
+    const dep2 = M - cash2;
+    if (res2 <= 0 || dep2 <= res2) return null;
+    const R2 = res2 / dep2;
+    const right = pctFine(R2);
+    const options = new Map<string, SlipId>([
+      [pctFine(res2 / deposits), "bank-ratio"],
+      [pctFine(reserves / dep2), "bank-internal"],
+      [pctFine(res2 / M), "bank-money"],
+      [pctFine(R), "bank-ratio"],
+      [pctFine(dep2 ? reserves / (deposits - dc) : 0), "bank-internal"],
+      [pctFine(R2 + 0.03), "calc"],
+    ]);
+    options.delete(right);
+    return question(
+      {
+        id: "l4-ratio-hold",
+        lessonId: L4,
+        topic: "יחס רזרבה חדש לנטרול",
+        prompt: `המאזן המאוחד של מערכת הבנקים המסחריים: רזרבות ${money(reserves)}, הלוואות ${money(loans)}, פקדונות עו"ש ${money(deposits)}. הבנקים שומרים תמיד על יחס הרזרבה הנדרש. הציבור מחזיק מזומן בסך ${money(cash)}, ועכשיו מחליט ${up ? "להגדיל" : "להקטין"} את כמות המזומן שבידיו ב־${money(Math.abs(dc))} (עירוי פנימי ${up ? "שלילי" : "חיובי"}). הבנק המרכזי רוצה למנוע כל שינוי בכמות אמצעי התשלום, ולשם כך משנה את יחס הרזרבה החוקי. מהו (בקירוב) יחס הרזרבה החדש?`,
+        explanation: `כמות הכסף לפני = ${money(deposits)} + ${money(cash)} = ${money(M)}. אחרי: המזומן = ${money(cash2)} והרזרבות = ${money(res2)}. כדי שכמות הכסף תישאר ${money(M)}, העו"ש צריך להיות ${money(M)} − ${money(cash2)} = ${money(dep2)}. היחס החדש = ${money(res2)} ÷ ${money(dep2)} ≈ ${right}.`,
+      },
+      singleChoices(r, right, [...options.entries()]),
+    );
+  });
+}
+
+/** A new reserve ratio and a cash change together (exercise 4, questions 13 and 15). */
+function bRatioAndCash(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R1 = pick(RATIOS, r);
+    const R2 = pick(RATIOS.filter((x) => x !== R1), r);
+    const reserves = pick(steps(300, 1500, 100), r);
+    const cash = pick(steps(100, 800, 100), r);
+    const dc = pick(steps(50, 200, 50), r) * (r() < 0.7 ? 1 : -1);
+    const dep1 = r2(reserves / R1);
+    const res2 = reserves - dc;
+    const dep2 = r2(res2 / R2);
+    if (res2 <= 0 || ![dep1, dep2].every(Number.isInteger)) return null;
+    const dDep = dep2 - dep1;
+    const dM = dDep + dc;
+    const dLoans = r2(dep2 - res2 - (dep1 - reserves));
+    const ratioOnly = r2(reserves / R2 - dep1);
+    const facts = [
+      changeFact("כמות הכסף", dM, [[dDep, "bank-money"], [ratioOnly, "bank-internal"], [-dM, "bank-direction"], [r2(dM + 2 * dc), "bank-internal"]], true),
+      changeFact("בסיס הכסף", 0, [[-dc, "bank-internal"], [dc, "bank-internal"]]),
+      changeFact("פקדונות העו\"ש", dDep, [[ratioOnly, "bank-internal"], [0, "bank-ratio"], [-dDep, "bank-direction"]], "plural"),
+      changeFact("ההלוואות", dLoans, [[dDep, "bank-loans"], [-dLoans, "bank-direction"]], "plural"),
+    ];
+    const showBalance = r() < 0.5;
+    return question(
+      {
+        id: "l4-ratio-cash",
+        lessonId: L4,
+        topic: "שינוי יחס רזרבה ומזומן יחד",
+        prompt: showBalance
+          ? `להלן נתונים מתוך המאזן המאוחד של מערכת הבנקים המסחריים: רזרבות ${money(reserves)}, הלוואות לציבור ${money(dep1 - reserves)}, פקדונות עו"ש ${money(dep1)}. הבנקים שומרים תמיד על יחס הרזרבה הנדרש. הציבור מחזיק בידיו מזומן בסך ${money(cash)}. עתה מחליט הציבור ${dc > 0 ? "להגדיל" : "להקטין"} את כמות המזומן שבידיו ב־${money(Math.abs(dc))}, ובמקביל הבנק המרכזי ${R2 > R1 ? "מעלה" : "מוריד"} את יחס הרזרבה הנדרש ל־${pct(R2)}. ${ask(r)}`
+          : `במשק, מערכת בנקים המחזיקה פקדונות עו"ש בלבד, ויחס הרזרבה הוא ${pct(R1)}. רזרבות הבנקים מסתכמות ב־${money(reserves)}, והציבור מחזיק ${money(cash)} במזומן. עתה החליט הבנק המרכזי ${R2 > R1 ? "להעלות" : "להוריד"} את יחס הרזרבה ל־${pct(R2)}, ובמקביל החליט הציבור ${dc > 0 ? "להגדיל" : "להקטין"} את המזומן שבידיו ב־${money(Math.abs(dc))}. הבנקים מתאימים את עצמם מיד. ${ask(r)}`,
+        explanation: `${showBalance ? `יחס הרזרבה לפני = ${money(reserves)} ÷ ${money(dep1)} = ${pct(R1)}. ` : ""}לפני: עו"ש ${money(dep1)}, הלוואות ${money(dep1 - reserves)}, כמות הכסף ${money(dep1 + cash)}, בסיס הכסף ${money(reserves + cash)}. אחרי: מזומן ${money(cash + dc)}, רזרבות ${money(res2)}, עו"ש = ${money(res2)} ÷ ${pct(R2)} = ${money(dep2)}, הלוואות ${money(dep2 - res2)}. כמות הכסף ${money(dep2 + cash + dc)}, כלומר ${money(dM)}. Δעו"ש = ${money(dDep)}, Δהלוואות = ${money(dLoans)}. בסיס הכסף ${money(reserves + cash)}, ללא שינוי: הכסף רק עבר בין הרזרבות למזומן.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** Close a gap with a proportional tax, and read the budget (summary exercise, question 4). */
+function pGapBudget(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: false });
+    if (!p) return null;
+    const need = pick(steps(50, 500, 50), r);
+    const og = r2(need * p.k);
+    const dt = r2(p.t * og);
+    const sg = r2(dt - need);
+    const half = r2(need / 2);
+    const halfY = r2(half * p.k);
+    const halfSg = r2(p.t * halfY - half);
+    const saving = r2(p.mpi * og);
+    if (![og, dt, halfY, halfSg, saving].every(tenths) || saving === r2(need * 2)) return null;
+    const unit = pick(["זוז", "מיליון ₪"], r);
+    const right = `אם הממשלה תגדיל את הצריכה הציבורית ב־${money(need)}, מבלי להעלות את שיעור המס, המשק יגיע לשיווי משקל בתעסוקה מלאה ו${budgetText(sg)}.`;
+    const wrong: [string, SlipId][] = [
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(need)}, מבלי להעלות את שיעור המס, המשק יגיע לשיווי משקל בתעסוקה מלאה ו${budgetText(-need)}.`, "prop-tax"],
+      [`כדי להביא את המשק לתעסוקה מלאה, על הממשלה להגדיל את הצריכה הציבורית ב־${money(og)}, מבלי להעלות את שיעור המס.`, "gap-size"],
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(half)}, מבלי להעלות את שיעור המס, התוצר הלאומי יגדל ב־${money(halfY)} ו${budgetText(-half)}.`, "prop-tax"],
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(need)}, מבלי להעלות את שיעור המס, המשק יגיע לשיווי משקל בתעסוקה מלאה והחיסכון של המשק יגדל ב־${money(r2(need * 2))}.`, "in-vs-of"],
+      [`אם הממשלה תגדיל את הצריכה הציבורית ב־${money(need)}, מבלי להעלות את שיעור המס, המשק יגיע לפער אינפלציוני ותתרחש עליית מחירים.`, "gap-size"],
+    ];
+    return question(
+      {
+        id: "l4-gap-budget",
+        lessonId: L4,
+        topic: "סגירת פער והתקציב",
+        prompt: `במשק סגור ${leakText(p)}. הצריכה הציבורית קבועה. המשק בשיווי משקל באבטלה, עם פער תוצר של ${money(og)} ${unit}. במצב המוצא תקציב הממשלה מאוזן. איזה מההיגדים הוא הנכון ביותר?`,
+        explanation: `${mpeText(p)} כדי לסגור פער תוצר של ${money(og)} צריך ΔG = ${money(og)} ÷ ${dec(p.k)} = ${money(need)}. המסים עולים ב־${dec(p.t)} × ${money(og)} = ${money(dt)}, ולכן התקציב: ${money(dt)} − ${money(need)} = ${money(sg)}: ${budgetText(sg)}. החיסכון של המשק שווה להשקעה: ΔI = ${dec(p.mpi)} × ${money(og)} = ${money(saving)}. עם ΔG = ${money(half)} התוצר גדל ב־${money(halfY)}, ו${budgetText(halfSg)}.`,
+      },
+      singleChoices(r, right, wrong.filter(([t]) => t !== right)),
+    );
+  });
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -2293,7 +2559,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kCompare,
     kFullEmployment,
   ],
-  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment],
+  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {

@@ -50,6 +50,16 @@ test("every figure in the right answer is backed by the worked solution", () => 
   }
 });
 
+test("the missing-data distractor names a quantity, not a claim", () => {
+  for (const lessonId of LESSONS) {
+    for (const question of draws(lessonId)) {
+      for (const choice of question.choices.filter((c) => c.startsWith("לא ניתן לחשב"))) {
+        assert.doesNotMatch(choice, /\d| (יגדל|יקטן|ישתנה|תגדל|תקטן|תשתנה|יגדלו|יקטנו|ישתנו|היא|הוא|הם|הן|עלתה|ירדה|ירד|שווה) /, `${question.id}: ${choice}`);
+      }
+    }
+  }
+});
+
 test("every draw is a different question", () => {
   for (const lessonId of LESSONS) {
     for (const id of templateIds(lessonId)) {
