@@ -2558,6 +2558,516 @@ function bLevelsWhichFalse(rng: Rng): SessionQuestion {
   });
 }
 
+/* ---------- lesson 5: the combined model (Keynes + money market) ---------- */
+
+const L5 = "combined-model";
+
+type Dir = 1 | 0 | -1;
+type CmVar = "Y" | "r" | "C" | "I" | "m" | "P";
+type Outcome = Record<CmVar, Dir>;
+type CmState = "unemployment" | "full";
+type CmPolicy = "g-bonds" | "g-taxes" | "t-cut" | "money-up" | "g-cut" | "t-up" | "money-down";
+
+const CM_WORDS: Record<CmVar, { name: string; up: string; down: string; same: string; slip: SlipId }> = {
+  Y: { name: "התוצר הלאומי", up: "יעלה", down: "ירד", same: "לא ישתנה", slip: "cm-state" },
+  r: { name: "שער הריבית", up: "יעלה", down: "ירד", same: "לא ישתנה", slip: "cm-crowding" },
+  C: { name: "הצריכה הפרטית", up: "תגדל", down: "תקטן", same: "לא תשתנה", slip: "cm-c-rate" },
+  I: { name: "ההשקעה", up: "תגדל", down: "תקטן", same: "לא תשתנה", slip: "cm-i-rate" },
+  m: { name: "כמות הכסף", up: "תגדל", down: "תקטן", same: "לא תשתנה", slip: "cm-money" },
+  P: { name: "רמת המחירים", up: "תעלה", down: "תרד", same: "לא תשתנה", slip: "cm-prices" },
+};
+
+function cmSay(v: CmVar, d: Dir) {
+  const w = CM_WORDS[v];
+  return `${w.name} ${d > 0 ? w.up : d < 0 ? w.down : w.same}`;
+}
+
+const CM_EXPANSIVE: CmPolicy[] = ["g-bonds", "g-taxes", "t-cut", "money-up"];
+
+/** The results table from class: default C(Yd) and I(r), money demand depends on output and rate. */
+function cmOutcome(policy: CmPolicy, state: CmState): Outcome {
+  const o = (Y: Dir, r: Dir, C: Dir, I: Dir, m: Dir, P: Dir): Outcome => ({ Y, r, C, I, m, P });
+  if (state === "full" && CM_EXPANSIVE.includes(policy)) {
+    if (policy === "g-bonds") return o(0, 1, 0, -1, 0, 1);
+    if (policy === "g-taxes") return o(0, 1, -1, -1, 0, 1);
+    if (policy === "t-cut") return o(0, 1, 1, -1, 0, 1);
+    return o(0, 0, 0, 0, 1, 1);
+  }
+  switch (policy) {
+    case "g-bonds":
+    case "t-cut":
+      return o(1, 1, 1, -1, 0, 0);
+    case "g-taxes":
+      return o(1, 1, -1, -1, 0, 0);
+    case "money-up":
+      return o(1, -1, 1, 1, 1, 0);
+    case "g-cut":
+    case "t-up":
+      return o(-1, -1, -1, 1, 0, 0);
+    default:
+      return o(-1, 1, -1, -1, -1, 0);
+  }
+}
+
+function cmPolicyText(policy: CmPolicy, r: Rng, pct?: number) {
+  const options: Record<CmPolicy, string[]> = {
+    "g-bonds": [
+      "הממשלה מגדילה את הצריכה הציבורית ומממנת את התוספת באמצעות מלווה מהציבור",
+      "הממשלה מגדילה את הוצאותיה ומממנת את הגידול במכירת אגרות חוב לציבור",
+      "בשל אילוצים קואליציוניים נדרשה הממשלה להגדיל את הוצאותיה, והיא מממנת זאת במלווה מהציבור",
+      "הממשלה מגדילה את ההשקעה הממשלתית בתשתיות ומממנת אותה בהנפקת אג\"ח",
+    ],
+    "g-taxes": ["הממשלה מגדילה את הצריכה הציבורית ומממנת את התוספת בהטלת מס קבוע על משקי הבית בסכום זהה"],
+    "t-cut": [
+      "הממשלה מגדילה את תשלומי ההעברה לציבור ומממנת זאת במלווה מהציבור",
+      "הממשלה מורידה את המסים הישירים ומממנת את הגירעון במכירת אגרות חוב לציבור",
+    ],
+    "money-up": [
+      "הבנק המרכזי קונה אגרות חוב מהציבור",
+      "הבנק המרכזי מוריד את יחס הרזרבה הנדרש מהבנקים המסחריים",
+      "הבנק המרכזי קונה דולרים בסכום משמעותי",
+      "הבנק המרכזי מוריד את שער הריבית המוניטרית",
+      "הבנק המרכזי מבצע עירוי חיצוני חיובי",
+    ],
+    "g-cut": ["הממשלה מקטינה את הצריכה הציבורית", "הממשלה מצמצמת את הוצאותיה"],
+    "t-up": ["הממשלה מעלה את המסים הישירים", "הממשלה מקטינה את תשלומי ההעברה לציבור"],
+    "money-down": [
+      "הבנק המרכזי מוכר אגרות חוב לציבור",
+      "הבנק המרכזי מעלה את יחס הרזרבה הנדרש",
+      "הבנק המרכזי מעלה את שער הריבית המוניטרית",
+      "הבנק המרכזי מוכר מט\"ח בסכום משמעותי",
+    ],
+  };
+  if (pct && policy === "money-up") return `הבנק המרכזי מגדיל את כמות הכסף ב־${pct}%`;
+  return pick(options[policy], r);
+}
+
+const CM_DEPS = [
+  "הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, וההשקעה תלויה בשער הריבית בלבד",
+  "הצריכה הפרטית אינה מושפעת משינויים בשער הריבית, וההשקעה אינה תלויה בתוצר",
+  "ההשקעה אינה מושפעת משינויים בתוצר הלאומי, והצריכה הפרטית אינה מושפעת משינויים בשער הריבית",
+];
+
+const stateText = (s: CmState) => (s === "full" ? "שיווי משקל בתעסוקה מלאה" : "שיווי משקל באבטלה");
+
+function cmKind(policy: CmPolicy) {
+  const monetary = policy === "money-up" || policy === "money-down";
+  const expansive = CM_EXPANSIVE.includes(policy);
+  return `מדיניות ${monetary ? "מוניטרית" : "פיסקלית"} ${expansive ? "מרחיבה" : "מצמצמת"}`;
+}
+
+/** The process in words, as dictated in class. */
+function cmProcess(policy: CmPolicy, state: CmState) {
+  const full = state === "full";
+  switch (policy) {
+    case "g-bonds":
+      return full
+        ? "G↑ → AD↑, אבל המשק כבר בתעסוקה מלאה, ולכן נוצר פער אינפלציוני שחייב להיסגר: P↑ → m/P↓ → r↑ → I↓. ההשקעה יורדת בדיוק בגובה הגידול ב-G, והתוצר חוזר לתעסוקה מלאה. C לא משתנה, כי התוצר והמסים לא השתנו. הממשלה לא משנה את כמות הכסף."
+        : "G↑ → AD↑ → Y*↑ → Ld↑ → r↑ → I↓. ההשפעה החוזרת חלשה מההשפעה הראשונית ורק מקזזת, ולכן התוצר עולה, אבל פחות מלפי המכפיל. C עולה עם התוצר. מימון במלווה מהציבור לא משנה את כמות הכסף, ובאבטלה המחירים לא עולים.";
+    case "t-cut":
+      return full
+        ? "הפחתת מסים או הגדלת תשלומי העברה מגדילה את ההכנסה הפנויה, ולכן C↑ ו-AD↑. בתעסוקה מלאה נוצר פער אינפלציוני: P↑ → m/P↓ → r↑ → I↓, וההשקעה יורדת בדיוק בגובה העלייה ב-C. התוצר לא משתנה."
+        : "T↓ (תשלומי העברה הם מס שלילי) → C↑ → AD↑ → Y*↑ → Ld↑ → r↑ → I↓. התוצר עולה, אבל פחות מלפי המכפיל. כמות הכסף והמחירים לא משתנים.";
+    case "g-taxes":
+      return full
+        ? "G↑ ו-T↑ בסכום זהה: C יורדת רק בחלק יחסי (MPC), ולכן AD עדיין עולה ונוצר פער אינפלציוני: P↑ → m/P↓ → r↑ → I↓. התוצר לא משתנה, ההכנסה הפנויה ירדה בגלל המס ולכן C קטנה, וגם I קטנה."
+        : "G↑ ו-T↑ בסכום זהה: C↓ בחלק יחסי, ו-AD עולה מעט. Y*↑ → Ld↑ → r↑ → I↓, ולכן התוצר עולה בפחות מהתוספת להוצאות. ההכנסה הפנויה (Y − T) יורדת, ולכן C קטנה. זו מדיניות מרחיבה, אבל חלשה יותר ממימון באג\"ח.";
+    case "money-up":
+      return full
+        ? "m↑ → m/P↑ → r↓ → I↑ → AD↑. בתעסוקה מלאה נוצר פער אינפלציוני: P↑ באותו שיעור כמו m, ולכן m/P חוזר למקומו, הריבית וההשקעה חוזרות למצב המוצא. רק המחירים עולים (ניטרליות הכסף)."
+        : "m↑ → m/P↑ (ההיצע זז ימינה) → r↓ → I↑ → AD↑ → Y*↑, ו-C עולה עם התוצר. באבטלה המחירים לא משתנים, ובזה נגמר התהליך.";
+    case "g-cut":
+    case "t-up":
+      return "מדיניות פיסקלית מצמצמת היא ההפך מעמודת האבטלה, בכל מצב מוצא: AD↓ → Y*↓ → Ld↓ → r↓ → I↑ (מקזז רק חלק). C קטנה עם התוצר. כמות הכסף לא משתנה, ובמודל המחירים לא יורדים.";
+    default:
+      return "מדיניות מוניטרית מצמצמת היא ההפך מעמודת האבטלה, בכל מצב מוצא: m↓ → m/P↓ → r↑ → I↓ → AD↓ → Y*↓, ו-C קטנה עם התוצר. במודל המחירים לא יורדים.";
+  }
+}
+
+/** Keeps arrow chains such as "Y↑ → r↑" left to right inside Hebrew text. */
+const CM_CHAIN = /[A-Za-z*/%Δ]+[↑↓](?:\s*→\s*[A-Za-z*/%Δ]+[↑↓])*/g;
+const cmIsolate = (text: string) => text.replace(CM_CHAIN, (chain) => `\u2066${chain}\u2069`);
+
+function cmQuestion(base: { id: string; topic: string; prompt: string; explanation: string }, built: Built): SessionQuestion {
+  return { ...base, explanation: cmIsolate(base.explanation), lessonId: L5, ...built, calc: false, fixedOrder: true };
+}
+
+function cmFacts(out: Outcome, vars: CmVar[], extra: Fact[] = []): Fact[] {
+  return [
+    ...vars.map((v) =>
+      words(cmSay(v, out[v]), ([1, 0, -1] as Dir[]).filter((d) => d !== out[v]).map((d): [string, SlipId] => [cmSay(v, d), CM_WORDS[v].slip])),
+    ),
+    ...extra,
+  ];
+}
+
+const cmAsk = (r: Rng) => pick(["איזו מהטענות הבאות נכונה?", "מה צפוי לקרות במשק?", "מכאן ש:", "בנסיבות המתוארות, איזה מההיגדים הבאים הוא הנכון ביותר?"], r);
+
+const cmArrows = (id: string, topic: string, draw: (r: Rng) => { policy: CmPolicy; state: CmState | null; pct?: number }) => (rng: Rng): SessionQuestion =>
+  attempt(rng, (r) => {
+    const { policy, state, pct } = draw(r);
+    const real = state ?? (r() < 0.5 ? "unemployment" : "full");
+    const out = cmOutcome(policy, real);
+    const vars = shuffleWith<CmVar>(["Y", "r", "C", "I", "m", "P"], r).slice(0, 4 + Math.floor(r() * 2));
+    const extra: Fact[] = [];
+    if (real === "full" && policy === "g-bonds")
+      extra.push(words("ההשקעה תקטן בדיוק בגובה הגידול בצריכה הציבורית", [["ההשקעה תקטן בפחות מהגידול בצריכה הציבורית", "cm-crowding"], ["ההשקעה תקטן ביותר מהגידול בצריכה הציבורית", "cm-crowding"]]));
+    if (real === "full" && policy === "t-cut")
+      extra.push(words("ההשקעה תקטן בגובה העלייה בצריכה הפרטית", [["ההשקעה לא תשתנה", "cm-crowding"], ["ההשקעה תקטן בפחות מהעלייה בצריכה הפרטית", "cm-crowding"]]));
+    if (real === "unemployment" && (policy === "g-bonds" || policy === "t-cut"))
+      extra.push(words("התוצר יגדל בפחות ממה שהמכפיל הקיינסיאני מנבא", [["התוצר יגדל בדיוק לפי המכפיל הקיינסיאני", "cm-simple"], ["המשק בהכרח יגיע לתעסוקה מלאה", "cm-simple"]]));
+    if (pct)
+      extra.push(words(`המחירים יעלו ב־${pct}% בדיוק`, [[`המחירים יעלו ב־${pct * 2}%`, "cm-prices"], [`המחירים יעלו בפחות מ־${pct}%`, "cm-prices"]]));
+    // A size fact speaks about the same variable as its arrow; never put both in one choice.
+    const clash: CmVar = real === "full" ? "I" : "Y";
+    const facts = cmFacts(out, extra.length && !pct ? vars.filter((v) => v !== clash) : pct ? vars.filter((v) => v !== "P") : vars, extra);
+    const deps = pick(CM_DEPS, r);
+    return cmQuestion(
+      {
+        id,
+        topic,
+        prompt: `משק סגור מצוי ב${state ? stateText(state) : "שיווי משקל"}. ${deps}. ${cmPolicyText(policy, r, pct)}. ${cmAsk(r)}`,
+        explanation: `${cmKind(policy)}${state ? ` ב${state === "full" ? "תעסוקה מלאה" : "אבטלה"}` : ". במדיניות מצמצמת התוצאה זהה באבטלה ובתעסוקה מלאה"}. ${cmProcess(policy, real)} בסיכום: ${(["Y", "r", "C", "I", "m", "P"] as CmVar[]).map((v) => cmSay(v, out[v])).join(", ")}.${pct ? ` כמות הכסף גדלה ב־${pct}%, ולכן המחירים עולים ב־${pct}% בדיוק.` : ""}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+
+const cmFiscalUnemployment = cmArrows("l5-fiscal-unemployment", "פיסקלית מרחיבה באבטלה", (r) => ({ policy: pick<CmPolicy>(["g-bonds", "g-bonds", "t-cut"], r), state: "unemployment" }));
+const cmFiscalFull = cmArrows("l5-fiscal-full", "פיסקלית מרחיבה בתעסוקה מלאה", (r) => ({ policy: pick<CmPolicy>(["g-bonds", "g-bonds", "t-cut", "g-taxes"], r), state: "full" }));
+const cmMonetaryUnemployment = cmArrows("l5-monetary-unemployment", "מוניטרית מרחיבה באבטלה", () => ({ policy: "money-up", state: "unemployment" }));
+const cmMonetaryFull = cmArrows("l5-monetary-full", "מוניטרית מרחיבה בתעסוקה מלאה", (r) => ({ policy: "money-up", state: "full", pct: r() < 0.4 ? pick([3, 4, 5, 8, 10], r) : undefined }));
+const cmContraction = cmArrows("l5-contraction", "מדיניות מצמצמת", (r) => ({ policy: pick<CmPolicy>(["g-cut", "t-up", "money-down", "money-down"], r), state: r() < 0.4 ? null : pick<CmState>(["unemployment", "full"], r) }));
+const cmTaxFinanced = cmArrows("l5-tax-financed", "הוצאות במימון מסים", (r) => ({ policy: "g-taxes", state: pick<CmState>(["unemployment", "unemployment", "full"], r) }));
+
+type CmAction = { text: string; dir: 1 | -1; fiscal: boolean };
+
+const CM_ACTIONS: CmAction[] = [
+  { text: "הגדלת הוצאות הממשלה", dir: 1, fiscal: true },
+  { text: "הקטנת הוצאות הממשלה", dir: -1, fiscal: true },
+  { text: "הורדת המסים הישירים הנגבים מהציבור", dir: 1, fiscal: true },
+  { text: "העלאת המסים הישירים הנגבים מהציבור", dir: -1, fiscal: true },
+  { text: "הגדלת תשלומי ההעברה לציבור", dir: 1, fiscal: true },
+  { text: "הקטנת תשלומי ההעברה לציבור", dir: -1, fiscal: true },
+  { text: "הגדלת ההשקעה הממשלתית בתשתיות", dir: 1, fiscal: true },
+  { text: "קניית אג\"ח מהציבור על ידי הבנק המרכזי", dir: 1, fiscal: false },
+  { text: "מכירת אג\"ח לציבור על ידי הבנק המרכזי", dir: -1, fiscal: false },
+  { text: "הורדת שער הריבית המוניטרית", dir: 1, fiscal: false },
+  { text: "העלאת שער הריבית המוניטרית", dir: -1, fiscal: false },
+  { text: "הורדת יחס הרזרבה", dir: 1, fiscal: false },
+  { text: "העלאת יחס הרזרבה", dir: -1, fiscal: false },
+  { text: "קניית מט\"ח על ידי הבנק המרכזי", dir: 1, fiscal: false },
+  { text: "מכירת מט\"ח על ידי הבנק המרכזי", dir: -1, fiscal: false },
+];
+
+/** Pairs of one fiscal and one monetary action (exercise 5, questions 3–4). */
+function cmPairs(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const fiscal = CM_ACTIONS.filter((a) => a.fiscal);
+    const monetary = CM_ACTIONS.filter((a) => !a.fiscal);
+    const bothUp = r() < 0.5;
+    const used = new Set<string>();
+    const pair = (sameDir: boolean, dir?: 1 | -1) => {
+      for (let i = 0; i < 50; i++) {
+        const f = pick(fiscal.filter((a) => dir === undefined || a.dir === dir), r);
+        const m = pick(monetary.filter((a) => (sameDir ? a.dir === f.dir : a.dir !== f.dir)), r);
+        if (used.has(f.text + m.text)) continue;
+        used.add(f.text + m.text);
+        return r() < 0.5 ? `${f.text}, ${m.text}.` : `${m.text}, ${f.text}.`;
+      }
+      throw new Error("no fresh pair");
+    };
+    const right = bothUp ? pair(true, 1) : pair(true);
+    const wrong: [string, SlipId][] = [pair(false), pair(false), pair(false), pair(false), pair(false)].map((t): [string, SlipId] => [t, "cm-direction"]);
+    if (bothUp) wrong.push([pair(true, -1), "cm-direction"]);
+    const prompt = bothUp
+      ? `משק סגור מצוי באבטלה. בכל אחת מהתשובות מתוארים שני צעדים, אחד של הממשלה ואחד של הבנק המרכזי. באיזו תשובה שני הצעדים יגרמו לעלייה בתוצר הלאומי?`
+      : pick([
+          `בכל אחת מהתשובות הבאות מתוארות שתי פעולות, אחת של הממשלה ואחת של הבנק המרכזי. באיזו תשובה שתי הפעולות משפיעות על התעסוקה במשק באותו כיוון?`,
+          `לפניך צורות שונות של מדיניות פיסקלית ומוניטרית במשק סגור המצוי באבטלה. באיזו תשובה מתוארים שני צעדים המשפיעים באותו כיוון על התוצר הלאומי?`,
+        ], r);
+    return cmQuestion(
+      {
+        id: "l5-pairs",
+        topic: "פיסקלית ומוניטרית: כיוון",
+        prompt,
+        explanation: `לכל פעולה כותבים: כיוון, פיסקלית או מוניטרית, מרחיבה או מצמצמת, ומשווים רק את המילה האחרונה. מרחיבה: הגדלת הוצאות הממשלה, הורדת מסים, הגדלת תשלומי העברה (מס שלילי), הגדלת כמות הכסף (קניית אג"ח או מט"ח, הורדת יחס הרזרבה) או הורדת הריבית. מצמצמת: ההפך. ליחס הרזרבה (R) ולריבית (r) אותו כיוון השפעה. בתשובה הנכונה: ${right}${bothUp ? " שתיהן מרחיבות." : " שתיהן באותו כיוון."}`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+const CM_INSTRUMENTS: [string, string][] = [
+  ["הגדלת הוצאות הממשלה", "הקטנת הוצאות הממשלה"],
+  ["הפחתת המסים", "העלאת המסים"],
+  ["קניית אג\"ח מהציבור על ידי הבנק המרכזי", "מכירת אג\"ח לציבור על ידי הבנק המרכזי"],
+  ["הורדת הריבית המוניטרית", "העלאת הריבית המוניטרית"],
+  ["הורדת יחס הרזרבה", "העלאת יחס הרזרבה"],
+];
+
+/** Which rule keeps the economy at full employment without gaps (exercise 5, question 5). */
+function cmGapRule(rng: Rng): SessionQuestion {
+  const [a, b, c] = shuffleWith(CM_INSTRUMENTS, rng);
+  const rule = (up: string, down: string) => `${up} כאשר קיים פער דפלציוני, ו${down} כאשר קיים פער אינפלציוני.`;
+  const right = rule(a[0], a[1]);
+  const wrong: [string, SlipId][] = [
+    [rule(a[1], a[0]), "cm-direction"],
+    [rule(b[1], b[0]), "cm-direction"],
+    [`${c[0]}, ללא קשר לסוג הפער שקיים במשק.`, "cm-direction"],
+    [`${b[1]}, ללא קשר לסוג הפער שקיים במשק.`, "cm-direction"],
+    [rule(c[1], c[0]), "cm-direction"],
+  ];
+  return cmQuestion(
+    {
+      id: "l5-gap-rule",
+      topic: "מדיניות לפי סוג הפער",
+      prompt: `איזו מהפעולות הבאות מתאימה למשק השואף להיות תמיד בתעסוקה מלאה, ללא פערים אינפלציוניים?`,
+      explanation: `בפער דפלציוני Y* נמוך מ-Yf, ולכן צריך להעלות אותו: מדיניות מרחיבה. בפער אינפלציוני צריך להוריד את הביקוש: מדיניות מצמצמת. הנכונה: ${right}`,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
+/** "Only if" questions without a stated starting state (exercise 5, question 19). */
+function cmOnlyIf(rng: Rng): SessionQuestion {
+  const kind = pick(["money-up", "g-bonds", "contraction"] as const, rng);
+  const sets = {
+    "money-up": {
+      action: pick(["הבנק המרכזי יבצע עירוי חיצוני חיובי המגדיל את בסיס הכסף", "הבנק המרכזי יבצע פעולה המביאה להגדלת כמות הכסף", "הבנק המרכזי יוריד את יחס הרזרבה"], rng),
+      trues: [
+        "רק אם במצב המוצא המשק באבטלה, תהיה ירידה בשער הריבית ועלייה בהשקעה.",
+        "רק אם במצב המוצא המשק בתעסוקה מלאה, תהיה עליית מחירים.",
+        "בכל מקרה הצריכה הפרטית לא תקטן.",
+      ],
+      falses: [
+        ["בכל מקרה שער הריבית ירד וההשקעה תגדל.", "cm-state"],
+        ["בכל מקרה תהיה עליית מחירים.", "cm-prices"],
+        ["הצריכה הפרטית עשויה לקטון.", "cm-c-rate"],
+        ["אם המשק בתעסוקה מלאה, שער הריבית בסוף התהליך יהיה גבוה מבמצב המוצא.", "cm-state"],
+        ["רק אם במצב המוצא המשק בתעסוקה מלאה, תהיה ירידה בשער הריבית.", "cm-state"],
+        ["בכל מקרה התוצר הלאומי יעלה.", "cm-state"],
+      ] as [string, SlipId][],
+      why: "מוניטרית מרחיבה: באבטלה Y↑ r↓ C↑ I↑ ו-P לא משתנה. בתעסוקה מלאה רק המחירים עולים, וכל השאר חוזר למצב המוצא. לכן מה שקורה רק באבטלה או רק בתעסוקה מלאה מתאים ל\"רק אם\", ומה שנכון בשני המצבים מתאים ל\"בכל מקרה\".",
+    },
+    "g-bonds": {
+      action: pick(["הממשלה תגדיל את הוצאותיה ותממן זאת במלווה מהציבור", "הממשלה תגדיל את הצריכה הציבורית במימון מכירת אג\"ח לציבור"], rng),
+      trues: [
+        "רק אם במצב המוצא המשק באבטלה, התוצר הלאומי יעלה.",
+        "בכל מקרה שער הריבית יעלה וההשקעה תקטן.",
+        "רק אם במצב המוצא המשק בתעסוקה מלאה, ההשקעה תקטן בדיוק בגובה הגידול בהוצאות הממשלה.",
+      ],
+      falses: [
+        ["בכל מקרה התוצר הלאומי יעלה.", "cm-state"],
+        ["בכל מקרה רמת המחירים תעלה.", "cm-prices"],
+        ["רק אם במצב המוצא המשק באבטלה, שער הריבית יעלה.", "cm-only-if"],
+        ["בכל מקרה כמות הכסף תגדל.", "cm-money"],
+        ["רק אם במצב המוצא המשק בתעסוקה מלאה, הצריכה הפרטית תגדל.", "cm-c-rate"],
+      ] as [string, SlipId][],
+      why: "פיסקלית מרחיבה במלווה מהציבור: באבטלה Y↑ r↑ C↑ I↓. בתעסוקה מלאה Y ו-C לא משתנים, r↑, I↓ בדיוק בגובה ΔG ו-P↑. הריבית עולה וההשקעה יורדת בשני המצבים, ולכן \"רק אם\" עליהן לא נכון.",
+    },
+    contraction: {
+      action: pick(["הבנק המרכזי יבצע עירוי חיצוני שלילי המקטין את בסיס הכסף", "הבנק המרכזי יעלה את יחס הרזרבה", "הבנק המרכזי ימכור אג\"ח לציבור"], rng),
+      trues: ["בכל מקרה שער הריבית יעלה והתוצר הלאומי ירד.", "בכל מקרה ההשקעה תקטן.", "בכל מקרה הצריכה הפרטית תקטן."],
+      falses: [
+        ["רק אם במצב המוצא המשק בתעסוקה מלאה, תהיה עלייה בשער הריבית.", "cm-only-if"],
+        ["רק אם במצב המוצא המשק באבטלה, התוצר הלאומי ירד.", "cm-only-if"],
+        ["רק אם במצב המוצא המשק בתעסוקה מלאה, רמת המחירים תרד.", "cm-prices"],
+        ["בכל מקרה שער הריבית ירד.", "cm-direction"],
+        ["אם המשק בתעסוקה מלאה, התוצר לא ישתנה ורק המחירים ירדו.", "cm-prices"],
+      ] as [string, SlipId][],
+      why: "מדיניות מצמצמת היא ההפך מעמודת האבטלה, בכל מצב מוצא: Y↓ r↑ C↓ I↓ m↓, והמחירים לא יורדים. התוצאה זהה בשני המצבים, ולכן תשובה שמתחילה ב\"רק אם\" נפסלת.",
+    },
+  }[kind];
+  return cmQuestion(
+    {
+      id: "l5-only-if",
+      topic: "רק אם או בכל מקרה",
+      prompt: `נתון משק סגור, שבו הביקוש לכסף תלוי ברמת התוצר הלאומי ובשער הריבית, הצריכה הפרטית תלויה בהכנסה הפנויה בלבד וההשקעה תלויה בשער הריבית בלבד. לא ידוע אם המשק באבטלה או בתעסוקה מלאה. אם ${sets.action}, איזה מההיגדים הבאים הוא הנכון ביותר?`,
+      explanation: `${sets.why} כשלא נאמר מה מצב המוצא, בודקים פעם באבטלה ופעם בתעסוקה מלאה.`,
+    },
+    statementChoices(rng, [[pick(sets.trues, rng), "cm-only-if"]], sets.falses),
+  );
+}
+
+/** Which policy can work, or which model (lesson example 7, exercise 5 question 20). */
+function cmModel(rng: Rng): SessionQuestion {
+  if (rng() < 0.5) {
+    const simple: [string, SlipId][] = [
+      ["הביקוש לכסף אינו תלוי ברמת התוצר.", "cm-model"],
+      ["הבנק המרכזי שומר על שער הריבית קבוע.", "cm-model"],
+      ["גם הצריכה הפרטית וגם ההשקעה אינן תלויות בשער הריבית.", "cm-model"],
+    ];
+    const notSimple: [string, SlipId][] = [
+      ["ההשקעה אינה תלויה בתוצר הלאומי.", "cm-model"],
+      ["הצריכה הפרטית תלויה בהכנסה הפנויה בלבד.", "cm-model"],
+      ["הביקוש לכסף תלוי בתוצר ובשער הריבית.", "cm-model"],
+      ["ההשקעה תלויה בשער הריבית בלבד.", "cm-model"],
+      ["הבנק המרכזי שומר על יחס רזרבה קבוע.", "cm-model"],
+      ["הצריכה הפרטית אינה מושפעת משינויים בשער הריבית.", "cm-model"],
+    ];
+    const right = pick(simple, rng)[0];
+    return cmQuestion(
+      {
+        id: "l5-model",
+        topic: "זיהוי המודל",
+        prompt: `ברירת המחדל בשאלות על משק סגור היא המודל המשולב. איזה מהנתונים הבאים מראה ששוק הכסף לא משפיע, כלומר שמדובר במודל הפשוט?`,
+        explanation: `שלושה משפטים מנתקים את שוק הכסף: (1) הביקוש לכסף אינו תלוי בתוצר; (2) הבנק המרכזי שומר על ריבית קבועה; (3) גם C וגם I אינן תלויות בריבית. "ההשקעה אינה תלויה בתוצר" פירושו MPI = 0, וזה משהו אחר.`,
+      },
+      singleChoices(rng, right, notSimple),
+    );
+  }
+  const cases = [
+    { text: "הביקושים להשקעה ולצריכה הפרטית אינם מושפעים משער הריבית", only: true },
+    { text: "ההשקעה הנקייה במשק קבועה ואינה מושפעת משינויים בשער הריבית או בתוצר הלאומי, והצריכה הפרטית תלויה בהכנסה הפנויה בלבד", only: true },
+    { text: "הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, וההשקעה תלויה בשער הריבית בלבד", only: false },
+  ];
+  const c = pick(cases, rng);
+  const all: [string, SlipId][] = [
+    ["גם מדיניות מוניטרית מרחיבה וגם מדיניות פיסקלית מרחיבה עשויות להביא את המשק לתעסוקה מלאה.", "cm-model"],
+    ["רק מדיניות פיסקלית מרחיבה תוכל להביא את המשק לתעסוקה מלאה.", "cm-model"],
+    ["רק מדיניות מוניטרית מרחיבה תוכל להביא את המשק לתעסוקה מלאה.", "cm-model"],
+    ["רק מדיניות משולבת, פיסקלית ומוניטרית במקביל, תוכל להביא את המשק לתעסוקה מלאה.", "cm-model"],
+    ["שום מדיניות לא תוכל להביא את המשק לתעסוקה מלאה.", "cm-model"],
+    ["מדיניות מוניטרית מרחיבה תביא את המשק לתעסוקה מלאה, אם הנטייה השולית לצרוך גבוהה מאוד.", "cm-model"],
+  ];
+  const right = c.only ? all[1][0] : all[0][0];
+  return cmQuestion(
+    {
+      id: "l5-model",
+      topic: "איזו מדיניות תעבוד",
+      prompt: `משק סגור מצוי בשיווי משקל באבטלה. ידוע כי ${c.text}. איזו מהתשובות הבאות היא הנכונה ביותר?`,
+      explanation: c.only
+        ? "מדיניות מוניטרית פועלת דרך הריבית: m↑ → r↓ → I↑. כאן ההשקעה (והצריכה) לא מושפעות מהריבית, ולכן הריבית יורדת ושום דבר לא קורה לביקוש. מדיניות פיסקלית מרחיבה מעלה את AD ישירות, ואין דחיקה של ההשקעה. לכן רק מדיניות פיסקלית תעבוד."
+        : "במודל המשולב ההשקעה תלויה בריבית. מדיניות מוניטרית מרחיבה מורידה את הריבית ומעלה את ההשקעה ואת התוצר, ומדיניות פיסקלית מרחיבה מעלה את AD ישירות. שתיהן יכולות להביא את המשק לתעסוקה מלאה.",
+    },
+    singleChoices(rng, right, all.filter(([t]) => t !== right)),
+  );
+}
+
+/** Spending financed by bonds against taxes (lesson example 3). */
+function cmAlternatives(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["הדרך שפוגעת פחות בהשקעה היא מימון במסים.", "cm-crowding"],
+    ["בחלופת האג\"ח התוצר יגדל יותר מאשר בחלופת המסים.", "cm-crowding"],
+    ["בשתי החלופות שער הריבית יעלה, ובחלופת האג\"ח הוא יעלה יותר.", "cm-crowding"],
+    ["הצריכה הפרטית תגדל בחלופת האג\"ח ותקטן בחלופת המסים.", "cm-c-rate"],
+    ["באף אחת מהחלופות המשק לא יגיע לשיווי משקל בתעסוקה מלאה.", "cm-simple"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["בשתי החלופות התוצר יגדל באותה מידה.", "cm-crowding"],
+    ["חלופת המסים תביא לעלייה גדולה יותר בתוצר.", "keynes-balanced"],
+    ["בחלופת האג\"ח המשק יגיע לשיווי משקל בתעסוקה מלאה.", "cm-simple"],
+    ["הצריכה הפרטית תגדל בשתי החלופות.", "cm-c-rate"],
+    ["בחלופת המסים ההשקעה לא תשתנה.", "cm-crowding"],
+    ["הדרך שפוגעת פחות בהשקעה היא מימון באג\"ח.", "cm-crowding"],
+    ["בחלופת המסים כמות הכסף תקטן.", "cm-money"],
+    ["בחלופת המסים התוצר לא ישתנה, כי המסים מקזזים את ההוצאה.", "keynes-balanced"],
+  ];
+  return cmQuestion(
+    {
+      id: "l5-alternatives",
+      topic: "מימון במסים מול אג\"ח",
+      prompt: `משק סגור מצוי בשיווי משקל באבטלה. ${pick(CM_DEPS, rng)}. הממשלה מעוניינת להגדיל את הצריכה הציבורית בגובה הפער הדפלציוני, ושוקלת שתי דרכי מימון: (I) להטיל מס על משקי הבית בסכום התוספת; (II) למכור לציבור אגרות חוב בסכום התוספת. איזה מההיגדים הבאים הוא הנכון ביותר?`,
+      explanation: `חלופה II (אג"ח): G↑ → AD↑ → Y*↑ → Ld↑ → r↑ → I↓. התוצר עולה, אבל ההשקעה מקזזת ולכן המשק נשאר באבטלה. C עולה עם התוצר. חלופה I (מסים): C יורדת בגלל המס, ולכן AD עולה רק מעט, Y עולה פחות, Ld עולה פחות, r עולה פחות ו-I יורדת פחות. ההכנסה הפנויה (Y − T) יורדת, ולכן C קטנה. בשתי החלופות כמות הכסף והמחירים לא משתנים.`,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
+/** Spending equal to the deflationary gap, with numbers (exercise 5, questions 7–9). */
+function cmNumeric(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.75, 0.8, 0.9], r);
+    const k = r2(1 / (1 - mpc));
+    const balanced = r() < 0.45;
+    if (!balanced) {
+      const gap = pick(steps(20, 200, 10), r);
+      const dy = r2(gap * k);
+      const dc = r2(mpc * dy);
+      if (!tenths(dc)) return null;
+      const right = pick([
+        `בשל עליית הריבית וירידת ההשקעה, המשק יישאר באבטלה, אבל ברמת תעסוקה גבוהה מזו שבמצב המוצא. הצריכה הפרטית תגדל בפחות מ־${money(dc)}.`,
+        `התוצר הלאומי יגדל בפחות מ־${money(dy)}, שער הריבית יעלה וההשקעה תקטן.`,
+      ], r);
+      const wrong: [string, SlipId][] = [
+        [`המשק יגיע לשיווי משקל בתעסוקה מלאה, והצריכה הפרטית תגדל ב־${money(dc)}.`, "cm-simple"],
+        ["עליית התוצר תגרום לעלייה בצריכה הפרטית ובהשקעה, אבל המשק לא יגיע לשיווי משקל בתעסוקה מלאה.", "cm-i-rate"],
+        ["התוצר הלאומי יגדל ותתרחש במשק עליית מחירים, שתביא לעלייה בשער הריבית ולירידה בהשקעה.", "cm-prices"],
+        [`לא ניתן לדעת אם המשק יגיע לתעסוקה מלאה, אבל הצריכה הפרטית בהכרח תגדל ב־${money(dc)}.`, "cm-simple"],
+        [`התוצר הלאומי יגדל בדיוק ב־${money(dy)}, וההשקעה לא תשתנה.`, "cm-crowding"],
+      ];
+      return cmQuestion(
+        {
+          id: "l5-numeric",
+          topic: "בגובה הפער הדפלציוני",
+          prompt: `משק סגור נמצא באבטלה. הצריכה הפרטית אינה מושפעת משינויים בשער הריבית, וההשקעה אינה תלויה בתוצר. הנטייה השולית לצרוך היא ${dec(mpc)}. הממשלה החליטה להגדיל את הוצאותיה בגובה הפער הדפלציוני, שעומד כיום על ${money(gap)} מיליון ₪, ולממן את הגידול במכירת אג"ח לציבור. איזו מהטענות הבאות נכונה?`,
+          explanation: `k = 1 ÷ (1 − ${dec(mpc)}) = ${dec(k)}. לפי המודל הפשוט: ΔY = ${money(gap)} × ${dec(k)} = ${money(dy)}, וזה בדיוק פער התוצר, ו-ΔC = ${dec(mpc)} × ${money(dy)} = ${money(dc)}. אבל במודל המשולב Y↑ → Ld↑ → r↑ → I↓, ולכן AD עולה בפחות מ־${money(gap)}, התוצר עולה בפחות מ־${money(dy)}, המשק נשאר באבטלה (עם יותר תעסוקה) ו-C עולה בפחות מ־${money(dc)}. מכירת אג"ח בידי הממשלה לא משנה את כמות הכסף.`,
+        },
+        singleChoices(r, right, wrong),
+      );
+    }
+    const x = pick(steps(50, 500, 50), r);
+    const kx = r2(x * k);
+    const right = pick([
+      `התוצר הלאומי יגדל בפחות מ־${money(x)} והמשק יישאר באבטלה. ההשקעה והצריכה הפרטית יקטנו.`,
+      `התוצר הלאומי יגדל אך המשק יישאר באבטלה. ההשקעה במשק והצריכה הפרטית ירדו.`,
+    ], r);
+    const wrong: [string, SlipId][] = [
+      [`התוצר הלאומי יגדל ב־${money(x)} בדיוק, והמשק יגיע לתעסוקה מלאה.`, "cm-simple"],
+      ["משום שהמימון הוא במסים, לא יחול כל שינוי בתוצר הלאומי.", "keynes-balanced"],
+      [`אם המכפיל הקיינסיאני הוא ${dec(k)}, התוצר הלאומי יגדל ב־${money(kx)}.`, "keynes-balanced"],
+      ["המשק יגיע לתעסוקה מלאה ללא עליית מחירים, והצריכה הפרטית תישאר ללא שינוי.", "cm-simple"],
+      ["הצריכה הפרטית תגדל בעקבות העלייה בתוצר, וההשקעה תרד בעקבות העלייה בריבית.", "cm-c-rate"],
+      ["בשל העלאת המסים, התוצר לא ישתנה, הצריכה הפרטית תקטן וההשקעה לא תשתנה.", "keynes-balanced"],
+    ];
+    return cmQuestion(
+      {
+        id: "l5-numeric",
+        topic: "תקציב מאוזן במודל המשולב",
+        prompt: `במשק סגור פער התוצר עומד על ${money(x)}, והנטייה השולית לצרוך היא ${dec(mpc)}. ההשקעה במשק תלויה בשער הריבית בלבד, והצריכה הפרטית אינה תלויה בריבית. הממשלה הגדילה את הוצאותיה בגובה פער התוצר, תוך שמירה על תקציב מאוזן. איזו מהטענות הבאות נכונה?`,
+          explanation: `תקציב מאוזן: ΔG = ΔT = ${money(x)}. לפי המודל הפשוט: C יורדת ב־${dec(mpc)} × ${money(x)} = ${money(r2(mpc * x))}, ΔAD = ${money(r2((1 - mpc) * x))}, k = ${dec(k)}, ולכן ΔY = ${money(x)} בדיוק, ו-C לא משתנה. במודל המשולב Y↑ → Ld↑ → r↑ → I↓, ולכן התוצר עולה בפחות מ־${money(x)} והמשק נשאר באבטלה. ההכנסה הפנויה ΔY − ${money(x)} שלילית, ולכן C קטנה, וגם I קטנה.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+/** True and false statements on the money market and policy (lesson theory). */
+function cmConcepts(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["עקומת הביקוש לכסף יורדת משמאל לימין: ככל שהריבית נמוכה יותר, רוצים להחזיק יותר כסף נזיל.", "cm-concept"],
+    ["היצע הכסף הוא קו אנכי, כי הבנק המרכזי קובע את כמות הכסף.", "cm-concept"],
+    ["כשהתוצר עולה, כל עקומת הביקוש לכסף זזה ימינה והריבית עולה.", "cm-concept"],
+    ["עליית מחירים מקטינה את m/P, היצע הכסף זז שמאלה והריבית עולה.", "cm-concept"],
+    ["ממשלה שמממנת הוצאות במכירת אג\"ח לציבור לא משנה את כמות הכסף.", "cm-money"],
+    ["פער אינפלציוני חייב להיסגר: אין שיווי משקל מעל תעסוקה מלאה.", "cm-concept"],
+    ["העלאת יחס הרזרבה מקטינה את מכפיל הפקדונות ואת כמות הכסף, ולכן היא מדיניות מוניטרית מצמצמת.", "cm-direction"],
+    ["הגדלת הוצאות הממשלה במימון מסים היא עדיין מדיניות מרחיבה, אבל חלשה יותר.", "cm-direction"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["עקומת הביקוש לכסף עולה משמאל לימין: ככל שהריבית גבוהה יותר, רוצים להחזיק יותר כסף נזיל.", "cm-concept"],
+    ["כשהתוצר עולה, היצע הכסף זז ימינה.", "cm-concept"],
+    ["ממשלה שמממנת הוצאות במכירת אג\"ח לציבור מקטינה את כמות הכסף.", "cm-money"],
+    ["במשק בתעסוקה מלאה יכול להתקיים שיווי משקל עם פער אינפלציוני.", "cm-concept"],
+    ["הגדלת תשלומי ההעברה היא מדיניות פיסקלית מצמצמת.", "cm-direction"],
+    ["העלאת יחס הרזרבה היא מדיניות מוניטרית מרחיבה.", "cm-direction"],
+    ["הגדלת הוצאות הממשלה במימון מסים בסכום זהה אינה משפיעה על התוצר.", "keynes-balanced"],
+    ["הביקוש לכסף כולל גם פקדונות לטווח ארוך, מניות ואג\"ח.", "cm-concept"],
+    ["במודל המשולב, מדיניות מצמצמת בתעסוקה מלאה מורידה את המחירים בלבד.", "cm-prices"],
+    ["ההשפעה החוזרת של הריבית על ההשקעה באבטלה חזקה מההשפעה הראשונית, ולכן התוצר יורד.", "cm-crowding"],
+  ];
+  return cmQuestion(
+    {
+      id: "l5-concepts",
+      topic: "שוק הכסף",
+      prompt: pick(["איזה מההיגדים הבאים, העוסקים בשוק הכסף ובמודל המשולב, הוא הנכון ביותר?", "איזו מהטענות הבאות על המודל המשולב נכונה?"], rng),
+      explanation: `בשוק הכסף נקבעת ריבית שיווי המשקל: הביקוש לכסף נזיל (Ld) יורד משמאל לימין, וההיצע (m/P) הוא קו אנכי שהבנק המרכזי קובע. Y↑ מזיז את Ld ימינה, ו-P↑ מזיז את m/P שמאלה; בשני המקרים הריבית עולה. כמות הכסף משתנה רק כשהבנק המרכזי פועל. פער אינפלציוני תמיד נסגר. ההשפעה החוזרת באבטלה רק מקזזת.`,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -2605,6 +3115,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kFullEmployment,
   ],
   [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse],
+  [L5]: [cmFiscalUnemployment, cmFiscalFull, cmMonetaryUnemployment, cmMonetaryFull, cmContraction, cmTaxFinanced, cmPairs, cmGapRule, cmOnlyIf, cmModel, cmAlternatives, cmNumeric, cmConcepts],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
