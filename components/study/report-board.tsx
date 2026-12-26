@@ -2,22 +2,10 @@
 
 import { useState } from "react";
 import { ChevronLeft, ListChecks } from "lucide-react";
+import { isolateMath } from "@/components/study/isolate";
 import { Button } from "@/components/ui/button";
 import { sideTotal, type ReportBoard as Board, type ReportCell } from "@/lib/reports";
 import { cn } from "@/lib/utils";
-
-/** Hebrew stays right to left; every run of symbols and figures reads left to right. */
-function isolate(text: string) {
-  return text.split(/([A-Za-z0-9(−-][A-Za-z0-9.%\s=+×\-−/,()]*[A-Za-z0-9)])/g).map((part, index) =>
-    /[A-Za-z0-9]/.test(part) && !/[\u0590-\u05FF]/.test(part) ? (
-      <bdi key={index} dir="ltr">
-        {part}
-      </bdi>
-    ) : (
-      <span key={index}>{part}</span>
-    ),
-  );
-}
 
 function figure(value: number) {
   const text = new Intl.NumberFormat("en-US").format(Math.abs(value));
@@ -51,21 +39,27 @@ export function ReportBoard({ board, open = false }: { board: Board; open?: bool
     <div className="space-y-3 rounded-2xl border bg-background p-3">
       <p className="flex items-center gap-1.5 text-sm font-bold">
         <ListChecks className="size-4 text-primary" aria-hidden />
-        פתרון בשלושת הדוחות
+        {board.title ?? "פתרון בשלושת הדוחות"}
       </p>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className={cn("grid gap-2", board.accounts.length > 1 && "sm:grid-cols-3")}>
         {board.accounts.map((account) => (
           <div key={account.title} className="rounded-xl border bg-card">
             <p className="border-b px-2 py-1.5 text-center text-sm font-semibold">{account.title}</p>
+            {board.sides ? (
+              <div className="grid grid-cols-2 divide-x divide-x-reverse border-b text-center text-xs font-semibold text-muted-foreground">
+                <p className="py-1">{board.sides[0]}</p>
+                <p className="py-1">{board.sides[1]}</p>
+              </div>
+            ) : null}
             <div className="grid grid-cols-2 divide-x divide-x-reverse">
               <ul className="space-y-0.5 p-1">
-                {account.right.map((cell) => (
-                  <Cell key={cell.symbol + cell.label} cell={cell} />
+                {account.right.map((cell, index) => (
+                  <Cell key={index} cell={cell} />
                 ))}
               </ul>
               <ul className="space-y-0.5 p-1">
-                {account.left.map((cell) => (
-                  <Cell key={cell.symbol + cell.label} cell={cell} />
+                {account.left.map((cell, index) => (
+                  <Cell key={index} cell={cell} />
                 ))}
               </ul>
             </div>
@@ -80,7 +74,7 @@ export function ReportBoard({ board, open = false }: { board: Board; open?: bool
       <ol className="space-y-1 text-sm">
         {board.steps.slice(0, step).map((text, index) => (
           <li key={index} className={cn(index + 1 === step && "font-semibold")}>
-            {index + 1}. {isolate(text)}
+            {index + 1}. {isolateMath(text)}
           </li>
         ))}
       </ol>
@@ -95,7 +89,7 @@ export function ReportBoard({ board, open = false }: { board: Board; open?: bool
           </Button>
         </div>
       ) : (
-        <p className="text-xs text-muted-foreground">בכל דוח צד ימין שווה לצד שמאל.</p>
+        <p className="text-xs text-muted-foreground">{board.note ?? "בכל דוח צד ימין שווה לצד שמאל."}</p>
       )}
     </div>
   );

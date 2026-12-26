@@ -11,6 +11,7 @@ import { markAnswered, markShown, parseSeen, SEEN_KEY, type SeenState } from "@/
 import { buildPracticeSession } from "@/lib/quiz-practice";
 import { shuffleChoices, type SessionQuestion } from "@/lib/quiz-session";
 import { recordSlip, slipFor, slipText } from "@/lib/slips";
+import { isolateMath } from "@/components/study/isolate";
 import { ReportBoard } from "@/components/study/report-board";
 import { mulberry32, randomSeed, shuffleWith } from "@/lib/rng";
 import { cn } from "@/lib/utils";
@@ -19,6 +20,27 @@ const letters = ["א", "ב", "ג", "ד", "ה"];
 const formulaRun = /[A-Za-z][A-Za-z0-9\s,.=+\-−×/()]{4,}/;
 
 export function MixedText({ text, block = false }: { text: string; block?: boolean }) {
+  // A numbered list of deals or claims: one per line, the numeral on the right.
+  if (text.includes("\n")) {
+    return (
+      <>
+        {text.split("\n").map((line, index) => {
+          const item = /^(IV|I{1,3})\. (.*)$/.exec(line);
+          return (
+            <span key={index} className={cn("block", index > 0 && "mt-1.5")}>
+              {item ? (
+                <>
+                  <bdi>{item[1]}</bdi>. {isolate(item[2])}
+                </>
+              ) : (
+                isolate(line)
+              )}
+            </span>
+          );
+        })}
+      </>
+    );
+  }
   const match = block ? formulaRun.exec(text) : null;
   if (match && match.index !== undefined && match[0].trim().length > 12) {
     const before = text.slice(0, match.index).trim();
@@ -44,17 +66,21 @@ export function MixedText({ text, block = false }: { text: string; block?: boole
 }
 
 /**
- * A worked solution, one sentence per line. Each line takes its own direction,
- * so an equation reads left to right and a Hebrew sentence right to left.
+ * A worked solution, one sentence per line. An equation reads left to right,
+ * and a Hebrew sentence right to left with its equations kept in order.
  */
 export function Explanation({ text, className }: { text: string; className?: string }) {
   const lines = text.split(/(?<=\.)\s+(?=\S)/).filter(Boolean);
   return (
     <div className={cn("space-y-1", className)}>
       {lines.map((line, index) => (
-        <p key={index} dir="auto" className="text-right [unicode-bidi:plaintext]">
-          {line}
-        </p>
+        /[\u0590-\u05FF]/.test(line) ? (
+          <p key={index}>{isolateMath(line)}</p>
+        ) : (
+          <p key={index} dir="ltr" className="text-right">
+            {line}
+          </p>
+        )
       ))}
     </div>
   );

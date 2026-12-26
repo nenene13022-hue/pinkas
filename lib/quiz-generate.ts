@@ -2688,8 +2688,8 @@ function cmProcess(policy: CmPolicy, state: CmState) {
 const CM_CHAIN = /[A-Za-z*/%Δ]+[↑↓](?:\s*→\s*[A-Za-z*/%Δ]+[↑↓])*/g;
 const cmIsolate = (text: string) => text.replace(CM_CHAIN, (chain) => `\u2066${chain}\u2069`);
 
-function cmQuestion(base: { id: string; topic: string; prompt: string; explanation: string }, built: Built): SessionQuestion {
-  return { ...base, explanation: cmIsolate(base.explanation), lessonId: L5, ...built, calc: false, fixedOrder: true };
+function cmQuestion(base: { id: string; topic: string; prompt: string; explanation: string; lessonId?: string }, built: Built): SessionQuestion {
+  return { ...base, explanation: cmIsolate(base.explanation), lessonId: base.lessonId ?? L5, ...built, calc: false, fixedOrder: true };
 }
 
 function cmFacts(out: Outcome, vars: CmVar[], extra: Fact[] = []): Fact[] {
@@ -3068,6 +3068,1012 @@ function cmConcepts(rng: Rng): SessionQuestion {
   );
 }
 
+/* ---------- summary exercises 2 and 3, placed in the lessons they belong to ---------- */
+
+/** Private consumption when part of the profits is kept (summary 3, question 1). */
+function sumNationalAccounts(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const wages = pick(steps(800, 3000, 100), r);
+    const rents = pick(steps(100, 400, 50), r);
+    const dividends = pick(steps(100, 500, 50), r);
+    const corpTax = pick(steps(100, 400, 50), r);
+    const incomeTax = pick(steps(200, 600, 50), r);
+    const tr = pick(steps(50, 300, 50), r);
+    const sp = pick(steps(100, 500, 50), r);
+    const sb = pick(steps(50, 300, 50), r);
+    const sg = pick([-200, -150, -100, -50, 50, 100, 150, 200], r);
+    const surplus = pick([-200, -150, -100, 100, 150, 200, 250], r);
+    const national = sp + sb + sg;
+    const y = wages + rents + dividends + sb + corpTax;
+    const tn = incomeTax + corpTax - tr;
+    const yd = y - tn - sb;
+    const c = yd - sp;
+    const g = tn - sg;
+    const inv = national + surplus;
+    if (national <= 0 || tn <= 0 || c <= 0 || g <= 0 || inv <= 0) return null;
+    const asked = pick(["c", "c", "y", "g"] as const, r);
+    const target = { c, y, g }[asked];
+    const wrongs: W[] = {
+      c: [[c - sb, "income-items"], [c + sb, "sb-in-yd"], [c - tr, "tn-transfers"], [c + corpTax, "tn-corp"], [c - corpTax, "income-items"], [yd, "yd-formula"]] as W[],
+      y: [[y - sb, "income-items"], [y - corpTax, "income-items"], [y + incomeTax, "income-items"], [y + tr, "income-items"], [y - dividends, "income-items"]] as W[],
+      g: [[tn + sg, "budget-sign"], [tn, "budget-calc"], [g + tr, "tn-transfers"], [g - corpTax, "tn-corp"], [incomeTax + corpTax + sg, "tn-transfers"]] as W[],
+    }[asked].filter(([v]) => v > 0 && v !== target);
+    if (new Set(wrongs.map(([v]) => v)).size < 4) return null;
+    const [tradeLabel, tradeValue] = tradeData(surplus);
+    return question(
+      {
+        id: "l1-summary-undistributed",
+        lessonId: L1,
+        topic: "תרגיל מסכם: רווחים שלא חולקו",
+        prompt: `להלן נתונים מתוך מערכת החשבונאות הלאומית לשנת ${year(r)}: ${dataLine([
+          ["תשלומי שכר", wages],
+          ["רנטות וריביות", rents],
+          ["דיבידנד", dividends],
+          ["מס חברות", corpTax],
+          [tradeLabel, tradeValue],
+          ["מס הכנסה", incomeTax],
+          ["תשלומי העברה", tr],
+          ["ההשקעה של המשק", national],
+          ["החיסכון האישי", sp],
+          [sg > 0 ? "עודף בתקציב הממשלה" : "גירעון בתקציב הממשלה", Math.abs(sg)],
+        ])}. ידוע שלא כל רווחי הפירמות חולקו. ${{ c: "הצריכה הפרטית היא", y: "התוצר הלאומי הוא", g: "הצריכה הציבורית היא" }[asked]}:`,
+        explanation: `קודם מוצאים את הרווחים שלא חולקו. ההשקעה של המשק = SP + SB + SG, ולכן SB = ${money(national)} − ${money(sp)} − ${par(sg)} = ${money(sb)}. Y = שכר + רנטות וריביות + דיבידנד + רווחים שלא חולקו + מס חברות = ${money(y)}. TN = ${money(incomeTax)} + ${money(corpTax)} − ${money(tr)} = ${money(tn)}. YD = Y − TN − SB = ${money(yd)}. C = YD − SP = ${money(c)}. G = TN − SG = ${money(g)}. שימו לב: SB נכנס ל-Y, ויוצא מ-YD.`,
+        reports: threeReports({ y, c, g, inv, sp, sb, sg, tn, surplus }, [
+          ["SB", `ההשקעה של המשק = SP + SB + SG, ולכן SB = ${money(sb)}.`],
+          ["Y", `הכנסה לאומית, כולל SB ומס חברות: Y = ${money(y)}.`],
+          ["TN", `מסים נטו = ${money(incomeTax)} + ${money(corpTax)} − ${money(tr)} = ${money(tn)}.`],
+          ["BD", `BD = −SG = ${money(-sg)}.`],
+          ["G", `בתקציב: G = TN + BD = ${money(g)}.`],
+          ["C", `YD = Y − TN − SB = ${money(yd)}, ולכן C = YD − SP = ${money(c)}.`],
+          ["I", `ביצירת הון: I = ${money(national)} + ${par(surplus)} = ${money(inv)}.`],
+        ]),
+      },
+      numberChoices(r, target, wrongs),
+    );
+  });
+}
+
+/** APC and APS without numbers (summary 2, question 1). */
+function sumApc(rng: Rng): SessionQuestion {
+  const down = rng() < 0.6;
+  const save = rng() < 0.4;
+  const name = save ? "הנטייה הממוצעת לחסוך" : "הנטייה הממוצעת לצרוך";
+  const apcUp = down;
+  const measureUp = save ? !apcUp : apcUp;
+  const say = (cUp: boolean, m: 1 | 0 | -1) =>
+    `הצריכה הפרטית ${cUp ? "תעלה" : "תרד"} ${m === 0 ? `ולא יהיה שינוי ב${name.slice(1)}` : `ו${name} ${m > 0 ? "תעלה" : "תרד"}`}.`;
+  const right = say(!down, measureUp ? 1 : -1);
+  const wrong = ([[!down, measureUp ? -1 : 1], [!down, 0], [down, 1], [down, -1], [down, 0]] as [boolean, 1 | 0 | -1][]).map(
+    ([c, m]): [string, SlipId] => [say(c, m), "arrows"],
+  );
+  return question(
+    {
+      id: "l2-summary-apc",
+      lessonId: L2,
+      topic: "תרגיל מסכם: נטייה ממוצעת",
+      prompt: `משפחת ${family(rng)} מוציאה לצריכה פרטית סכום העולה על ההכנסה הפנויה שלה. הנטייה השולית לצרוך קבועה, גדולה מ־0 וקטנה מ־1. ${down ? pick(["בגלל המצב הכלכלי צפויה ירידה בהכנסה הפנויה של המשפחה", "אחד מבני הזוג עבר לחצי משרה, וההכנסה הפנויה של המשפחה תרד"], rng) : pick(["בעקבות קידום בעבודה צפויה עלייה בהכנסה הפנויה של המשפחה", "בעקבות הורדת מסים ההכנסה הפנויה של המשפחה תעלה"], rng)}. מה יקרה?`,
+      explanation: `C = a + MPC × Yd. הצריכה גדולה מההכנסה הפנויה וה-MPC קטן מ-1, ולכן a חיובי. כש-Yd ${down ? "יורדת" : "עולה"}, גם C ${down ? "יורדת" : "עולה"}. APC = C ÷ Yd זז הפוך להכנסה: הוא ${apcUp ? "עולה" : "יורד"}, כי a קבוע ותופס חלק ${down ? "גדול" : "קטן"} יותר מההכנסה. APS = 1 − APC, ולכן הוא ${apcUp ? "יורד" : "עולה"}.`,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
+/** What happens to each kind of saving (summary 2, question 3). */
+function sumNationalSaving(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = propensities(r);
+    if (!p || !p.mpi) return null;
+    const x = pick(steps(20, 300, 10), r);
+    const dy = r2(x * p.k);
+    const dc = r2(p.mpc * dy);
+    const dsp = r2(dy - dc);
+    const national = r2(dsp - x);
+    if (![dy, dc, dsp, national].every(tenths) || dsp === x) return null;
+    const facts = [
+      changeFact("החיסכון האישי", dsp, [[dc, "consume-vs-save"], [r2(x * (1 - p.mpc)), "keynes-induced"], [x, "calc"]]),
+      changeFact("החיסכון הממשלתי", -x, [[x, "budget-sign"], [0, "budget-calc"]]),
+      changeFact("החיסכון של המשק", national, [[dsp, "in-vs-of"], [r2(dsp + x), "budget-sign"], [0, "in-vs-of"]]),
+      changeFact("ההשקעה במשק", national, [[0, "keynes-mpi"], [r2(p.mpi * x), "keynes-induced"]], true),
+      changeFact("התוצר הלאומי", dy, [[r2(x / (1 - p.mpc)), "keynes-mpi"], [x, "keynes-induced"]]),
+    ];
+    return question(
+      {
+        id: "l3-summary-saving",
+        lessonId: L3,
+        topic: "תרגיל מסכם: החיסכון של המשק",
+        prompt: `משק סגור מצוי בשיווי משקל באבטלה, ונשאר באבטלה גם אחרי כל השינויים. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(p.mpc)}, והנטייה השולית להשקיע מתוך התוצר הלאומי היא ${dec(p.mpi)}. המסים קבועים וגם שער הריבית קבוע. הממשלה מגדילה את הצריכה הציבורית ב־${money(x)} מיליון ש"ח, וממנת את ההוצאה הנוספת במכירת אג"ח לציבור. מה תהיה ההשפעה על המשק?`,
+        explanation: `MPE = ${dec(p.mpc)} + ${dec(p.mpi)} = ${dec(r2(p.mpc + p.mpi))}, ולכן k = ${dec(p.k)} ו-ΔY = ${money(x)} × ${dec(p.k)} = ${money(dy)}. המסים קבועים, ולכן ΔYd = ${money(dy)} ו-ΔC = ${money(dc)}. החיסכון האישי: ${money(dy)} − ${money(dc)} = ${money(dsp)}. החיסכון הממשלתי T − G קטן ב-${money(x)}. החיסכון של המשק: ${money(dsp)} − ${money(x)} = ${money(national)}. בדיקה: במשק סגור הוא שווה להשקעה, ΔI = ${dec(p.mpi)} × ${money(dy)} = ${money(national)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** Spending financed by a fixed tax, with MPI and imports (summary 3, question 2). */
+function sumOpenBalanced(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.7, 0.75, 0.8], r);
+    const mpi = pick([0.1, 0.15, 0.2, 0.3], r);
+    const mpm = pick([0.05, 0.1, 0.15, 0.2], r);
+    const mpe = r2(mpc + mpi - mpm);
+    const k = r2(1 / (1 - mpe));
+    if (mpi === mpm || mpe <= 0 || mpe >= 1 || !NICE_K.includes(k)) return null;
+    const x = pick(steps(100, 800, 50), r);
+    const first = r2(x - mpc * x);
+    const dy = r2(first * k);
+    const back = r2(mpc * dy);
+    const dc = r2(back - mpc * x);
+    const di = r2(mpi * dy);
+    const dim = r2(mpm * dy);
+    const dsp = r2(dy - x - dc);
+    if (![first, dy, back, dc, di, dim, dsp].every(tenths) || dc === 0) return null;
+    const facts = [
+      changeFact("ההשקעה המקומית", di, [[r2(mpi * x), "keynes-induced"], [0, "keynes-mpi"], [r2(mpi * x * k), "keynes-tax-effect"]], true),
+      changeFact("הצריכה הפרטית", dc, [[back, "keynes-tax-effect"], [r2(-mpc * x), "keynes-induced"]], true),
+      changeFact("החיסכון האישי", dsp, [[r2(dy - back), "keynes-tax-effect"], [-dsp, "consume-vs-save"], [0, "keynes-balanced"]]),
+      changeFact("היבוא", dim, [[r2(mpm * x), "keynes-induced"], [0, "open-mpm"], [r2(mpm * x * k), "keynes-tax-effect"]]),
+      changeFact("הגירעון בתקציב", 0, [[r2(x - mpc * x), "keynes-tax-effect"], [x, "budget-calc"]]),
+      changeFact("התוצר הלאומי", dy, [[r2(x * k), "keynes-tax-effect"], [x, "keynes-balanced"], [r2(first / (1 - mpc - mpi)), "open-mpm"]]),
+    ];
+    return question(
+      {
+        id: "l4-summary-open-balanced",
+        lessonId: L4,
+        topic: "תרגיל מסכם: משק פתוח ומס קבוע",
+        prompt: `משק פתוח מצוי באבטלה. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}, הנטייה השולית להשקיע מתוך התוצר היא ${dec(mpi)} והנטייה השולית לייבא היא ${dec(mpm)}. המסים ושאר רכיבי הביקוש אינם תלויים בתוצר, ושער הריבית קבוע. הממשלה מגדילה את הצריכה הציבורית ב־${money(x)} מיליון, וממנת זאת בהגדלת המסים הקבועים באותו סכום. איזו מהטענות הבאות נכונה?`,
+        explanation: `MPE = ${dec(mpc)} + ${dec(mpi)} − ${dec(mpm)} = ${dec(mpe)}, ולכן k = ${dec(k)}. השינוי הראשוני: G מוסיפה ${money(x)}, והמס מוריד את C ב-${dec(mpc)} × ${money(x)} = ${money(r2(mpc * x))}. ΔAD = ${money(first)}, ו-ΔY = ${money(first)} × ${dec(k)} = ${money(dy)}. החצים החוזרים: C גדלה ב-${dec(mpc)} × ${money(dy)} = ${money(back)}, ΔI = ${money(di)}, ΔIM = ${money(dim)}. נטו: ΔC = ${money(back)} − ${money(r2(mpc * x))} = ${money(dc)}. ΔYd = ${money(dy)} − ${money(x)} = ${money(r2(dy - x))}, ולכן ΔSp = ${money(r2(dy - x))} − ${par(dc)} = ${money(dsp)}. G ו-T גדלו באותו סכום, ולכן הגירעון לא משתנה.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** An open-market operation, with the ratio hidden in the balance sheet (summary 3, question 3). */
+function sumBankOperation(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const m = pick([2, 2.5, 3, 4, 5, 10], r);
+    const reserves = pick(steps(100, 600, 20), r);
+    const deposits = r2(reserves * m);
+    const loans = r2(deposits - reserves);
+    const cash = pick(steps(100, 600, 50), r);
+    const x = pick(steps(20, 300, 20), r);
+    const buy = r() < 0.65;
+    if (!Number.isInteger(deposits) || x >= reserves) return null;
+    const s = buy ? 1 : -1;
+    const dDep = r2(s * x * m);
+    const dLoans = r2(dDep - s * x);
+    if (!Number.isInteger(dDep)) return null;
+    const facts = [
+      changeFact("ההלוואות", dLoans, [[dDep, "bank-loans"], [-dLoans, "bank-direction"], [s * x, "bank-ratio"]], "plural"),
+      changeFact("פקדונות העו\"ש", dDep, [[s * x, "bank-ratio"], [dLoans, "bank-loans"]], "plural"),
+      changeFact("כמות הכסף", dDep, [[dLoans, "bank-internal"], [s * x, "bank-ratio"], [-dDep, "bank-direction"]], true),
+      changeFact("בסיס הכסף", s * x, [[0, "bank-internal"], [dDep, "bank-base"]]),
+      changeFact("המזומן שבידי הציבור", 0, [[s * x, "bank-cash-stays"], [-s * x, "bank-cash-stays"], [r2((s * x) / 2), "bank-cash-stays"]]),
+    ];
+    const R = `${money(reserves)} ÷ ${money(deposits)}`;
+    return question(
+      {
+        id: "l4-summary-bank",
+        lessonId: L4,
+        topic: "תרגיל מסכם: מערכת הבנקים",
+        prompt: `להלן נתונים על מערכת הבנקים: מזומן בידי הציבור ${money(cash)}, הלוואות שנתנו הבנקים ${money(loans)}, פקדונות עו"ש ${money(deposits)}. אין פקדונות אחרים, והבנקים תמיד עומדים ביחס הרזרבה הנדרש. ${
+          buy
+            ? `הבנק המרכזי רוכש מהציבור אג"ח ממשלתיות ב־${money(x)}: הציבור מעביר את האג"ח, הבנק המרכזי מעביר את הסכום לבנקים, והבנקים מזכים את חשבונות העו"ש של הציבור`
+            : `הבנק המרכזי מוכר לציבור אג"ח ממשלתיות ב־${money(x)}, והציבור משלם מחשבונות העו"ש שלו`
+        }. איזו מהטענות הבאות נכונה?`,
+        explanation: `מצב מוצא: רזרבות = עו"ש − הלוואות = ${money(deposits)} − ${money(loans)} = ${money(reserves)}. יחס הרזרבה הוא ${R}, ולכן המכפיל = ${money(deposits)} ÷ ${money(reserves)} = ${dec(m)}. עירוי חיצוני ${buy ? "חיובי" : "שלילי"} של ${money(x)}: הרזרבות משתנות ל-${money(reserves + s * x)}, והעו"ש ל-${money(reserves + s * x)} × ${dec(m)} = ${money(r2(deposits + dDep))}. Δעו"ש = ${money(dDep)}, Δהלוואות = ${money(dLoans)}. המזומן שבידי הציבור לא זז: אג"ח אינן כסף, והתשלום עובר דרך העו"ש. לכן Δכמות הכסף = ${money(dDep)}, ו-Δבסיס הכסף = ${money(s * x)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+const SUM_POLICIES: { policy: CmPolicy; text: string }[] = [
+  { policy: "money-up", text: "אם הבנק המרכזי יגדיל את כמות הכסף" },
+  { policy: "money-up", text: "בעקבות עירוי חיצוני חיובי" },
+  { policy: "money-down", text: "אם הבנק המרכזי יקטין את כמות הכסף" },
+  { policy: "money-down", text: "בעקבות עירוי חיצוני שלילי" },
+  { policy: "g-bonds", text: "אם הממשלה תגדיל את הוצאותיה בלי לשנות את המסים" },
+  { policy: "g-cut", text: "אם הממשלה תקטין את הוצאותיה בלי לשנות את המסים" },
+];
+const SUM_NOUN: Record<"r" | "C" | "I" | "P" | "Y", string> = { r: "שער הריבית", C: "הצריכה הפרטית", I: "ההשקעה", P: "רמת המחירים", Y: "התוצר הלאומי" };
+
+/** Five claims, each on another policy, from one starting state (summary 3, questions 4–5). */
+const sumPolicies = (state: CmState) => (rng: Rng): SessionQuestion => {
+  const trues: [string, SlipId][] = [];
+  const falses: [string, SlipId][] = [];
+  for (const { policy, text } of SUM_POLICIES) {
+    const out = cmOutcome(policy, state);
+    for (const v of ["r", "C", "I", "P", "Y"] as const) {
+      for (const d of [1, -1] as Dir[]) {
+        // In this model prices never fall, so "prices will not fall" would be true everywhere.
+        if (v === "P" && d === -1) continue;
+        const slip: SlipId = v === "r" && policy.startsWith("money") ? (state === "full" && policy === "money-up" ? "cm-state" : "cm-direction") : CM_WORDS[v].slip;
+        // "Will not rise" is worth asking only where it would rise from here or from the other state.
+        const tempting = out[v] === d || cmOutcome(policy, state === "full" ? "unemployment" : "full")[v] === d;
+        const claims: [string, boolean][] = [
+          [`${text}, תחול ${d > 0 ? "עלייה" : "ירידה"} ב${SUM_NOUN[v].replace(/^ה/, "")}.`, out[v] === d],
+          [`${text}, לא תחול ${d > 0 ? "עלייה" : "ירידה"} ב${SUM_NOUN[v].replace(/^ה/, "")}.`, out[v] !== d],
+        ];
+        for (const [claim, ok] of tempting ? claims : claims.slice(0, 1)) (ok ? trues : falses).push([claim, slip]);
+      }
+    }
+  }
+  if (state === "unemployment") {
+    trues.push(["אם הממשלה תגדיל את הוצאותיה במימון מלווה מהבנק המרכזי, לא ניתן לקבוע בוודאות מה יקרה לשער הריבית.", "cm-combined"]);
+    trues.push(["בעקבות עירוי חיצוני חיובי, שער הריבית ירד והאבטלה תצטמצם.", "cm-state"]);
+    falses.push(["אם הממשלה תגדיל את הוצאותיה במימון מלווה מהבנק המרכזי, בהכרח תחול עלייה בשער הריבית.", "cm-combined"]);
+    falses.push(["בעקבות עירוי חיצוני חיובי, שער הריבית ירד וההשקעה תגדל, אבל לא ניתן לקבוע מה יקרה לצריכה הפרטית.", "cm-c-rate"]);
+    falses.push(["בעקבות עירוי חיצוני שלילי, שער הריבית ירד, וההשקעה והצריכה הפרטית יגדלו.", "cm-direction"]);
+  }
+  const full = state === "full";
+  return cmQuestion(
+    {
+      id: full ? "l5-summary-full" : "l5-summary-unemployment",
+      topic: full ? "תרגיל מסכם: תעסוקה מלאה" : "תרגיל מסכם: אבטלה",
+      prompt: `משק סגור מצוי ב${stateText(state)}. הביקוש לכסף תלוי ברמת התוצר, והבנקים תמיד עומדים ביחס הרזרבה הנדרש. הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, וההשקעה תלויה בשער הריבית בלבד. איזה מההיגדים הבאים הוא הנכון ביותר?`,
+      explanation: full
+        ? `בודקים כל היגד מול הטבלה. מוניטרית מרחיבה בתעסוקה מלאה: רק m ו-P עולים, באותו יחס, והריבית חוזרת למקומה. מוניטרית מצמצמת: Y↓ r↑ C↓ I↓. פיסקלית מרחיבה בתעסוקה מלאה: r↑ I↓ P↑, ו-Y ו-C לא משתנים. פיסקלית מצמצמת: Y↓ r↓ C↓ I↑. במדיניות מצמצמת המחירים לא יורדים.`
+        : `בודקים כל היגד מול הטבלה. מוניטרית מרחיבה באבטלה: Y↑ r↓ C↑ I↑. מוניטרית מצמצמת: Y↓ r↑ C↓ I↓. פיסקלית מרחיבה באבטלה: Y↑ r↑ C↑ I↓. פיסקלית מצמצמת: Y↓ r↓ C↓ I↑. באבטלה המחירים לא משתנים. הגדלת G במלווה מהבנק המרכזי היא מדיניות משולבת: גם Ld וגם m גדלים, ולכן כיוון הריבית לא ידוע מראש.`,
+    },
+    statementChoices(rng, [pick(trues, rng)], shuffleWith(falses, rng).slice(0, 8)),
+  );
+};
+
+/* ---------- lesson 6: balance of payments and combined policy ---------- */
+
+const L6 = "balance-of-payments";
+
+type BpAccount = "gs" | "tr" | "loan" | "inv";
+/** d = debit (money out, on the right), c = credit (money in, on the left). */
+type BpEntry = { a: BpAccount; s: "d" | "c"; v: number; note?: string };
+/** One line of data or one deal. Each trap is the entry a typical slip would give instead. */
+type BpItem = { text: string; label?: string; e: BpEntry[]; traps: [BpEntry[], SlipId][] };
+
+const BP_NAMES: Record<BpAccount, { d: string; c: string }> = {
+  gs: { d: "יבוא", c: "יצוא" },
+  tr: { d: "מענקים שניתנו", c: "מענקים שהתקבלו" },
+  loan: { d: "הלוואות שניתנו", c: "הלוואות שהתקבלו" },
+  inv: { d: "השקעות שניתנו", c: "השקעות שהתקבלו" },
+};
+const ROMAN = ["I", "II", "III", "IV"];
+
+const debit = (a: BpAccount, v: number, note?: string): BpEntry => ({ a, s: "d", v, note });
+const credit = (a: BpAccount, v: number, note?: string): BpEntry => ({ a, s: "c", v, note });
+const flip = (e: BpEntry): BpEntry => ({ ...e, s: e.s === "d" ? "c" : "d" });
+
+function bpTotals(entries: BpEntry[]) {
+  const net = (keep: (e: BpEntry) => boolean) => r2(entries.filter(keep).reduce((sum, e) => sum + (e.s === "c" ? e.v : -e.v), 0));
+  const side = (s: "d" | "c") => r2(entries.filter((e) => e.s === s).reduce((sum, e) => sum + e.v, 0));
+  return {
+    goods: net((e) => e.a === "gs"),
+    current: net((e) => e.a === "gs" || e.a === "tr"),
+    capital: net((e) => e.a === "loan" || e.a === "inv"),
+    reserves: net(() => true),
+    debit: side("d"),
+    credit: side("c"),
+  };
+}
+type BpTotals = ReturnType<typeof bpTotals>;
+
+const bpEntries = (items: BpItem[]) => items.flatMap((item) => item.e);
+const bpEntryText = (e: BpEntry) => `${BP_NAMES[e.a][e.s]} ${money(e.v)} (${e.s === "d" ? "חובה" : "זכות"})`;
+const bpCash = (entries: BpEntry[]) => bpTotals(entries).reserves;
+const bpSigned = (v: number) => (v > 0 ? `+${money(v)}` : money(v));
+
+/** The balance as drawn in class: debit on the right, credit on the left, reserves last. */
+function bpBoard(groups: { text: string; e: BpEntry[] }[]): ReportBoard {
+  const t = bpTotals(groups.flatMap((g) => g.e));
+  const cells = (s: "d" | "c") =>
+    groups.flatMap((g, i) =>
+      g.e.filter((e) => e.s === s).map((e) => ({ label: `${BP_NAMES[e.a][e.s]}${e.note ? ` – ${e.note}` : ""}`, symbol: "", value: e.v, step: i + 1 })),
+    );
+  return {
+    title: "פתרון בטבלת מאזן התשלומים",
+    sides: ["חובה", "זכות"],
+    note: "סך החובה, כולל יתרות המט\"ח, שווה לסך הזכות.",
+    accounts: [
+      {
+        title: "מאזן התשלומים",
+        right: [...cells("d"), { label: "יתרות מט\"ח", symbol: "", value: t.reserves, step: groups.length + 1 }],
+        left: cells("c"),
+      },
+    ],
+    steps: [
+      ...groups.map((g) => g.text),
+      `יתרות מט"ח = זכות − חובה = ${money(t.credit)} − ${money(t.debit)} = ${bpSigned(t.reserves)}. היתרות ${t.reserves > 0 ? "גדלו" : t.reserves < 0 ? "קטנו" : "לא השתנו"}.`,
+    ],
+  };
+}
+
+/** For a list of data: one step per account. */
+function bpBoardByAccount(items: BpItem[]) {
+  const entries = bpEntries(items);
+  return bpBoard(
+    (["gs", "tr", "loan", "inv"] as BpAccount[])
+      .map((a) => ({ a, e: entries.filter((e) => e.a === a) }))
+      .filter((g) => g.e.length > 0)
+      .map((g) => ({
+        e: g.e,
+        text: `${{ gs: "סחורות ושירותים", tr: "העברות חד־צדדיות", loan: "הלוואות ואשראי", inv: "השקעות ופיקדונות" }[g.a]}: ${g.e.map((e) => `${BP_NAMES[e.a][e.s]} ${money(e.v)}${e.note ? ` (${e.note})` : ""}`).join(", ")}.`,
+      })),
+  );
+}
+
+const bpBoardByDeal = (items: BpItem[]) =>
+  bpBoard(items.map((item, i) => ({ e: item.e, text: `עסקה ${ROMAN[i]}: ${item.e.map(bpEntryText).join(", ")}.` })));
+
+/** A surplus or deficit in words. */
+function bpBalanceText(name: string, v: number) {
+  if (v === 0) return `${name} מאוזן`;
+  return `${name} מצוי ב${v > 0 ? "עודף" : "גירעון"} של ${money(Math.abs(v))}`;
+}
+const bpGoodsText = (v: number, trade: boolean) =>
+  trade && v !== 0 ? `עודף ה${v > 0 ? "יצוא" : "יבוא"} של סחורות ושירותים עמד על ${money(Math.abs(v))}` : bpBalanceText("חשבון הסחורות והשירותים", v);
+const bpReservesText = (v: number) => (v === 0 ? "יתרות המט\"ח לא השתנו" : `יתרות המט"ח ${v > 0 ? "גדלו" : "קטנו"} ב־${money(Math.abs(v))}`);
+
+/** Every total a typical slip would give, by redoing the balance with one wrong entry. */
+function bpSlipTotals(items: BpItem[]): [BpTotals, SlipId][] {
+  return items.flatMap((item, i) =>
+    item.traps.map(([instead, slip]): [BpTotals, SlipId] => [bpTotals(items.flatMap((other, j) => (i === j ? instead : other.e))), slip]),
+  );
+}
+
+function bpFacts(items: BpItem[], r: Rng) {
+  const t = bpTotals(bpEntries(items));
+  const slips = bpSlipTotals(items);
+  const trade = r() < 0.4;
+  const build = (key: "goods" | "current" | "reserves", say: (v: number) => string, more: W[]) =>
+    words(say(t[key]), ([...slips.map(([s, slip]): W => [s[key], slip]), ...more] as W[]).filter(([v]) => v !== t[key]).map(([v, slip]): [string, SlipId] => [say(v), slip]));
+  return {
+    goods: build("goods", (v) => bpGoodsText(v, trade), [[-t.goods, "bp-sign"], [t.current, "bp-current"]]),
+    current: build("current", (v) => bpBalanceText("החשבון השוטף", v), [[-t.current, "bp-sign"], [t.goods, "bp-current"], [t.reserves, "bp-current"]]),
+    reserves: { ...build("reserves", bpReservesText, [[-t.reserves, "bp-reserves"], [t.current, "bp-current"]]), subject: "השינוי ביתרות המט\"ח" },
+  };
+}
+
+function bpSolution(items: BpItem[]) {
+  const t = bpTotals(bpEntries(items));
+  const signed = (v: number) => (v === 0 ? "מאוזן" : `${v > 0 ? "עודף" : "גירעון"} ${money(Math.abs(v))}`);
+  return `סחורות ושירותים: ${signed(t.goods)}. החשבון השוטף, כולל המענקים: ${signed(t.current)}. חשבון ההון: ${signed(t.capital)}. יתרות מט"ח = זכות − חובה = ${money(t.credit)} − ${money(t.debit)} = ${bpSigned(t.reserves)}: ${bpReservesText(t.reserves)}.`;
+}
+
+/* data lines */
+
+const bpData = {
+  importGoods: (v: number): BpItem => ({ text: "", label: "יבוא סחורות ושירותים", e: [debit("gs", v)], traps: [] }),
+  exportGoods: (v: number): BpItem => ({ text: "", label: "יצוא סחורות ושירותים", e: [credit("gs", v)], traps: [] }),
+  interestPaid: (v: number): BpItem => ({ text: "", label: "תשלומי ריבית על הלוואות מחו\"ל", e: [debit("gs", v, "ריבית")], traps: [[[debit("loan", v)], "bp-interest"], [[credit("gs", v)], "bp-interest"], [[], "bp-interest"]] }),
+  dividendPaid: (v: number): BpItem => ({ text: "", label: "תשלומי ריבית ודיבידנד לתושבי חו\"ל", e: [debit("gs", v, "ריבית ודיבידנד")], traps: [[[debit("inv", v)], "bp-interest"], [[], "bp-interest"]] }),
+  interestReceived: (v: number): BpItem => ({ text: "", label: "תקבולי ריבית על פיקדונות בחו\"ל", e: [credit("gs", v, "ריבית")], traps: [[[credit("loan", v)], "bp-interest"], [[debit("gs", v)], "bp-interest"], [[], "bp-interest"]] }),
+  profitReceived: (v: number): BpItem => ({ text: "", label: "רווחים של פירמות ישראליות מהשקעותיהן בחו\"ל", e: [credit("gs", v, "רווחים")], traps: [[[credit("inv", v)], "bp-interest"], [[debit("inv", v)], "bp-interest"]] }),
+  grantsIn: (v: number): BpItem => ({ text: "", label: "העברות חד־צדדיות שהתקבלו", e: [credit("tr", v)], traps: [[[debit("tr", v)], "bp-side"]] }),
+  grantsOut: (v: number): BpItem => ({ text: "", label: "העברות חד־צדדיות שהעביר המשק לחו\"ל", e: [debit("tr", v)], traps: [[[credit("tr", v)], "bp-side"]] }),
+  loansIn: (v: number): BpItem => ({ text: "", label: "הלוואות שהתקבלו מחו\"ל", e: [credit("loan", v)], traps: [[[debit("loan", v)], "bp-side"]] }),
+  repaid: (v: number): BpItem => ({ text: "", label: "פירעון הלוואות שהתקבלו בעבר מחו\"ל", e: [debit("loan", v, "פירעון")], traps: [[[credit("loan", v)], "bp-repay"], [[], "bp-repay"]] }),
+  loansOut: (v: number): BpItem => ({ text: "", label: "הלוואות שנתן המשק לזרים", e: [debit("loan", v)], traps: [[[credit("loan", v)], "bp-side"]] }),
+  repaidToUs: (v: number): BpItem => ({ text: "", label: "החזר הלוואות שנתן המשק לזרים בעבר", e: [credit("loan", v, "החזר לידינו")], traps: [[[debit("loan", v)], "bp-repay"]] }),
+  foreignInvest: (v: number): BpItem => ({ text: "", label: "השקעות של זרים במשק", e: [credit("inv", v)], traps: [[[debit("inv", v)], "bp-side"], [[credit("gs", v)], "bp-invest"]] }),
+  depositsAbroad: (v: number): BpItem => ({ text: "", label: "פיקדונות של תושבי המשק בחו\"ל", e: [debit("inv", v)], traps: [[[credit("inv", v)], "bp-side"]] }),
+  investAbroad: (v: number): BpItem => ({ text: "", label: "השקעות של תושבי המשק בחו\"ל", e: [debit("inv", v)], traps: [[[credit("inv", v)], "bp-side"], [[debit("gs", v)], "bp-invest"]] }),
+};
+
+const bpLine = (items: BpItem[]) => items.map((item) => `${item.label}: ${money(bpEntries([item])[0].v)}`).join(", ");
+
+function bpDrawData(r: Rng): BpItem[] {
+  const u = pick([1, 10, 10, 100], r);
+  const big = () => u * pick(steps(20, 90, 5), r);
+  const mid = () => u * pick(steps(5, 40, 5), r);
+  const small = () => u * pick([2, 3, 4, 5, 6, 8], r);
+  const interest = shuffleWith([bpData.interestPaid, bpData.dividendPaid, bpData.interestReceived, bpData.profitReceived], r).slice(0, r() < 0.5 ? 1 : 2);
+  const grants = r() < 0.3 ? [bpData.grantsIn, bpData.grantsOut] : [pick([bpData.grantsIn, bpData.grantsIn, bpData.grantsOut], r)];
+  const loans = shuffleWith([bpData.loansIn, bpData.repaid, bpData.repaid, bpData.loansOut, bpData.repaidToUs], r).slice(0, 2);
+  const invest = [pick([bpData.foreignInvest, bpData.depositsAbroad, bpData.investAbroad], r)];
+  return [
+    bpData.importGoods(big()),
+    bpData.exportGoods(big()),
+    ...interest.map((make) => make(small())),
+    ...shuffleWith([...grants, ...new Set(loans), ...invest].map((make) => make(mid())), r),
+  ];
+}
+
+const bpGood = (t: BpTotals) => t.goods !== 0 && t.current !== 0 && t.reserves !== 0 && t.goods !== t.current && t.current !== t.reserves;
+
+/** Fill the balance from a list of data (examples 1–3, questions 9 and 11, summary 3 question 6). */
+function bpComplete(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const items = bpDrawData(r);
+    if (!bpGood(bpTotals(bpEntries(items)))) return null;
+    const f = bpFacts(items, r);
+    return question(
+      {
+        id: "l6-complete",
+        lessonId: L6,
+        topic: "השלמת המאזן",
+        prompt: `להלן נתונים מתוך מאזן התשלומים של המשק לשנת ${year(r)} (במיליוני דולרים): ${bpLine(items)}. כל התשלומים והתקבולים בוצעו באופן מיידי. ${ask(r)}`,
+        explanation: `רושמים כל נתון בצד שלו: כסף יוצא בחובה, כסף נכנס בזכות. ריבית, דיבידנד ורווחים נרשמים בסחורות ושירותים. ${bpSolution(items)}`,
+        reports: bpBoardByAccount(items),
+      },
+      bookletChoices(r, [f.goods, f.current, f.reserves]),
+    );
+  });
+}
+
+/* deals */
+
+type BpDeal = (v: number, r: Rng) => BpItem;
+
+const BP_DEALS: Record<string, BpDeal> = {
+  exportCredit: (v, r) => ({
+    text: `${pick(["התעשייה האווירית מכרה מזל\"טים לארה\"ב", "חברת הייטק ישראלית נתנה שירות לחברה אמריקאית", "חברה ישראלית מכרה רישיונות תוכנה לחברה זרה"], r)} ב־${money(v)} מיליון דולר. מחצית התמורה התקבלה במזומן ומחציתה תתקבל בעוד שנתיים.`,
+    e: [credit("gs", v), debit("loan", v / 2, "אשראי ללקוח")],
+    traps: [[[credit("gs", v)], "bp-credit"], [[credit("gs", v / 2)], "bp-credit"], [[credit("gs", v), credit("loan", v / 2)], "bp-credit"]],
+  }),
+  importCredit: (v, r) => ({
+    text: `${pick(["יובאו רכבים", "יובאו מכשירי חשמל", "יובאו מחו\"ל סחורות"], r)} ב־${money(v)} מיליון דולר. מחצית התמורה שולמה במזומן והיתר באשראי ל־3 שנים.`,
+    e: [debit("gs", v), credit("loan", v / 2, "אשראי מהספק")],
+    traps: [[[debit("gs", v)], "bp-credit"], [[debit("gs", v / 2)], "bp-credit"], [[debit("gs", v), debit("loan", v / 2)], "bp-credit"]],
+  }),
+  consulting: (v) => ({
+    text: `חברה ישראלית נתנה שירותי ייעוץ לחברה זרה ב־${money(v)} מיליון דולר, והתשלום יתקבל בעוד שנה.`,
+    e: [credit("gs", v, "ייעוץ"), debit("loan", v, "אשראי על הייעוץ")],
+    traps: [[[credit("gs", v)], "bp-credit"], [[], "bp-credit"], [[credit("gs", v), credit("loan", v)], "bp-credit"]],
+  }),
+  farmExport: (v) => ({ text: `חקלאים ייצאו סחורה בשווי ${money(v)} מיליון דולר, וכל התמורה התקבלה במזומן.`, e: [credit("gs", v, "חקלאות")], traps: [[[debit("gs", v)], "bp-side"]] }),
+  tourists: (v) => ({ text: `תיירים שהגיעו לארץ צרכו מוצרים ושירותים ב־${money(v)} מיליון דולר, ושילמו במזומן.`, e: [credit("gs", v, "תיירות נכנסת")], traps: [[[debit("gs", v)], "bp-tourism"], [[], "bp-tourism"]] }),
+  travel: (v) => ({ text: `ישראלים שטיילו בחו"ל הוציאו שם ${money(v)} מיליון דולר במזומן.`, e: [debit("gs", v, "תיירות יוצאת")], traps: [[[credit("gs", v)], "bp-tourism"], [[debit("inv", v)], "bp-tourism"]] }),
+  cashGrant: (v, r) => ({ text: `המדינה קיבלה מ${pick(["גרמניה", "ארה\"ב", "קנדה"], r)} מענק כספי של ${money(v)} מיליון דולר.`, e: [credit("tr", v, "מענק כספי")], traps: [[[credit("loan", v)], "bp-grant"], [[credit("gs", v)], "bp-grant"]] }),
+  halfGrant: (v) => ({
+    text: `המדינה קיבלה מקנדה מענק בשווי ${money(v)} מיליון דולר, חציו במזומן והיתר במטוסי קרב.`,
+    e: [credit("tr", v), debit("gs", v / 2, "מטוסים")],
+    traps: [[[credit("tr", v)], "bp-gift"], [[credit("tr", v / 2)], "bp-gift"]],
+  }),
+  goodsGrant: (v, r) => ({
+    text: `${pick(["המדינה קיבלה מארה\"ב, כמענק, מערכת הגנה אווירית", "בית חולים בישראל קיבל מתורם זר ציוד רפואי"], r)} בשווי ${money(v)} מיליון דולר.`,
+    e: [debit("gs", v, "ציוד שהתקבל במתנה"), credit("tr", v, "ציוד")],
+    traps: [[[credit("tr", v)], "bp-gift"], [[debit("gs", v)], "bp-gift"]],
+  }),
+  aid: (v) => ({
+    text: `ישראל נתנה ציוד רפואי בשווי ${money(v)} מיליון דולר למדינה זרה, ללא תמורה.`,
+    e: [credit("gs", v, "ציוד שנתרם"), debit("tr", v, "סיוע")],
+    traps: [[[debit("tr", v)], "bp-gift"], [[credit("gs", v)], "bp-gift"]],
+  }),
+  submarines: (v) => ({
+    text: `ישראל קיבלה מגרמניה צוללות בשווי ${money(v)} מיליון דולר: מחצית הסכום שולמה במזומן, והמחצית השנייה התקבלה כמענק.`,
+    e: [debit("gs", v, "צוללות"), credit("tr", v / 2, "על הצוללות")],
+    traps: [[[debit("gs", v / 2)], "bp-gift"], [[debit("gs", v), credit("loan", v / 2)], "bp-grant"], [[debit("gs", v)], "bp-gift"]],
+  }),
+  loanInterest: (v) => ({
+    text: `חברה ישראלית קיבלה הלוואה של ${money(v)} מיליון דולר מבנק בחו"ל, ועד סוף השנה שילמה עליה ריבית של 10%.`,
+    e: [credit("loan", v, "קרן"), debit("gs", v / 10, "ריבית ששולמה")],
+    traps: [[[credit("loan", v)], "bp-interest"], [[credit("loan", v), debit("loan", v / 10)], "bp-interest"]],
+  }),
+  repayInterest: (v) => ({
+    text: `קבלנים ישראלים החזירו לבנק זר הלוואה של ${money(v)} מיליון דולר, בתוספת ריבית של 10%.`,
+    e: [debit("loan", v, "החזר קרן"), debit("gs", v / 10, "ריבית על ההחזר")],
+    traps: [[[debit("loan", r2(v * 1.1))], "bp-interest"], [[debit("loan", v)], "bp-interest"], [[credit("loan", v), debit("gs", v / 10)], "bp-repay"]],
+  }),
+  loan: (v) => ({ text: `משקיעי נדל"ן ישראלים לקחו הלוואה של ${money(v)} מיליון דולר מבנק אירופאי.`, e: [credit("loan", v, "בנק אירופאי")], traps: [[[debit("loan", v)], "bp-side"], [[credit("inv", v)], "bp-invest"]] }),
+  sharesAbroad: (v, r) => ({ text: `${pick(["תושב ישראל רכש מניות ברומניה", "קבוצת ישראלים רכשה מניות של חברה זרה"], r)} ב־${money(v)} מיליון דולר במזומן.`, e: [debit("inv", v, "מניות")], traps: [[[debit("gs", v)], "bp-invest"], [[credit("inv", v)], "bp-side"]] }),
+  sharesSold: (v) => ({ text: `ישראלים מכרו לזרים מניות של חברה זרה שהיו בידיהם ב־${money(v)} מיליון דולר.`, e: [credit("inv", v, "מכירת מניות")], traps: [[[credit("gs", v)], "bp-invest"], [[debit("inv", v)], "bp-side"]] }),
+  companySold: (v) => ({ text: `חברה ישראלית נמכרה לחברה זרה ב־${money(v)} מיליון דולר במזומן.`, e: [credit("inv", v, "מכירת חברה")], traps: [[[credit("gs", v)], "bp-invest"], [[debit("inv", v)], "bp-side"]] }),
+  investEquipment: (v) => ({
+    text: `משקיעים זרים השקיעו בישראל ${money(v)} מיליון דולר: מחצית בציוד שהובא מחו"ל ומחצית במטבע זר.`,
+    e: [credit("inv", v, "זרים"), debit("gs", v / 2, "ציוד של המשקיעים")],
+    traps: [[[credit("inv", v)], "bp-gift"], [[credit("inv", v / 2)], "bp-gift"]],
+  }),
+};
+
+/** Deals that are too close to share one question. */
+const BP_ALIKE = [["loanInterest", "repayInterest"], ["halfGrant", "submarines"], ["goodsGrant", "aid"], ["cashGrant", "halfGrant"], ["farmExport", "tourists"], ["loan", "loanInterest"], ["sharesSold", "companySold"], ["exportCredit", "consulting"]];
+
+function bpDrawDeals(r: Rng, count: number): BpItem[] | null {
+  const names = shuffleWith(Object.keys(BP_DEALS), r).slice(0, count);
+  if (BP_ALIKE.some(([a, b]) => names.includes(a) && names.includes(b))) return null;
+  return names.map((name) => BP_DEALS[name](pick(steps(20, 200, 20), r), r));
+}
+
+const bpDealsText = (items: BpItem[]) => items.map((item, i) => `${ROMAN[i]}. ${item.text}`).join("\n");
+const bpDealsWork = (items: BpItem[]) => items.map((item, i) => `עסקה ${ROMAN[i]}: ${item.e.map(bpEntryText).join(", ")}.`).join(" ");
+
+/** Record deals and read the totals (examples 5–6, questions 2, 3 and 5). */
+function bpDeals(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const items = bpDrawDeals(r, r() < 0.5 ? 3 : 4);
+    if (!items) return null;
+    const entries = bpEntries(items);
+    const t = bpTotals(entries);
+    if (t.goods === 0 || t.reserves === 0) return null;
+    const f = bpFacts(items, r);
+    const loans = entries.filter((e) => e.a === "loan");
+    const loansNet = bpTotals(loans).reserves;
+    const received = r2(loans.filter((e) => e.s === "c").reduce((sum, e) => sum + e.v, 0));
+    const extra =
+      loansNet > 0 && loansNet !== received
+        ? [words(`סך ההלוואות שהתקבלו נטו הוא ${money(loansNet)}`, [[`סך ההלוואות שהתקבלו נטו הוא ${money(received)}`, "bp-credit"], [`סך ההלוואות שהתקבלו נטו הוא ${money(r2(2 * received - loansNet))}`, "bp-credit"]])]
+        : [];
+    return question(
+      {
+        id: "l6-deals",
+        lessonId: L6,
+        topic: "רישום עסקאות",
+        prompt: `להלן עסקאות שהתבצעו במהלך השנה האחרונה:\n${bpDealsText(items)}\nבהנחה שאלו כל העסקאות שהתבצעו, איזו מהטענות הבאות היא הנכונה ביותר?`,
+        explanation: `רושמים כל עסקה בלי לגעת במזומן, ובסוף מוצאים את יתרות המט"ח. ${bpDealsWork(items)} ${bpSolution(items)}${extra.length ? ` הלוואות נטו: ${money(received)} − ${money(r2(received - loansNet))} = ${money(loansNet)}.` : ""}`,
+        reports: bpBoardByDeal(items),
+      },
+      bookletChoices(r, [f.goods, f.current, f.reserves, ...extra]),
+    );
+  });
+}
+
+/** "Only I and III": the true subset and four others, in the booklet's order. */
+function romanChoices(rng: Rng, truth: boolean[], slipOf: (index: number) => SlipId, noun: string, allowEmpty: boolean): Built {
+  const n = truth.length;
+  const right = truth.reduce((mask, ok, i) => mask | (ok ? 1 << i : 0), 0);
+  const masks = steps(allowEmpty ? 0 : 1, (1 << n) - 1, 1);
+  if (!masks.includes(right)) throw new Error("no such subset");
+  const chosen = [right, ...shuffleWith(masks.filter((m) => m !== right), rng).slice(0, 4)];
+  const size = (m: number) => truth.filter((_, i) => m & (1 << i)).length;
+  chosen.sort((a, b) => (a === 0 ? 1 : b === 0 ? -1 : size(a) - size(b) || a - b));
+  const say = (m: number) => {
+    const names = ROMAN.slice(0, n).filter((_, i) => m & (1 << i));
+    if (names.length === 0) return `אף ${noun === "טענה" ? "טענה אינה נכונה" : "עסקה לא השפיעה"}.`;
+    if (names.length === n) return noun === "טענה" ? "כל הטענות נכונות." : "כל העסקאות.";
+    return `רק ${names.length === 1 ? `${noun} ${names[0]}` : `${noun === "טענה" ? "טענות" : "עסקאות"} ${joinParts(names).replace(/ ו/g, " ו־")}`}.`;
+  };
+  return {
+    choices: chosen.map(say),
+    answer: chosen.indexOf(right),
+    slips: chosen.map((m) => {
+      if (m === right) return null;
+      const bad = truth.findIndex((ok, i) => !ok && m & (1 << i));
+      return bad >= 0 ? slipOf(bad) : "roman-missed";
+    }),
+  };
+}
+
+/** Three claims, which are true (questions 1, 4 and 10). */
+function bpRoman(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const deals = r() < 0.6;
+    const items = deals ? bpDrawDeals(r, 3) : bpDrawData(r);
+    if (!items || !bpGood(bpTotals(bpEntries(items)))) return null;
+    const f = bpFacts(items, r);
+    const facts = shuffleWith([f.reserves, f.goods, f.current], r);
+    const picks = facts.map((fact) => (r() < 0.6 ? null : pick(fact.wrong, r)));
+    const claims = facts.map((fact, i) => `${ROMAN[i]}. ${picks[i]?.text ?? fact.right}.`);
+    return question(
+      {
+        id: "l6-roman",
+        lessonId: L6,
+        topic: "אילו טענות נכונות",
+        prompt: `${deals ? `במהלך השנה בוצעו העסקאות הבאות. ${items.map((item) => item.text).join(" ")}` : `להלן נתונים ממאזן התשלומים לשנת ${year(r)} (במיליוני דולרים): ${bpLine(items)}.`}\nלפניך שלוש טענות:\n${claims.join("\n")}\nאילו מהטענות נכונות?`,
+        explanation: `${deals ? `${bpEntries(items).map(bpEntryText).join(", ")}. ` : ""}${bpSolution(items)} ${facts.map((fact, i) => (picks[i] ? `טענה ${ROMAN[i]} לא נכונה: ${fact.right}.` : `טענה ${ROMAN[i]} נכונה.`)).join(" ")}`,
+        reports: deals ? bpBoardByDeal(items) : bpBoardByAccount(items),
+      },
+      romanChoices(r, picks.map((p) => p === null), (i) => picks[i]!.slip, "טענה", true),
+    );
+  });
+}
+
+/** Net figures: each one goes on one side only. */
+function bpDrawNet(r: Rng) {
+  const u = pick([10, 50, 100], r);
+  const v = () => u * pick([1, 2, 3, 4, 5, 6, 7, 8], r);
+  const make = (inItem: [string, BpAccount], outItem: [string, BpAccount], pIn: number): BpItem => {
+    const isIn = r() < pIn;
+    const [label, a] = isIn ? inItem : outItem;
+    const amount = v();
+    const e = isIn ? credit(a, amount) : debit(a, amount);
+    return { text: "", label, e: [e], traps: [[[flip(e)], a === "gs" ? "bp-sign" : "bp-side"]] };
+  };
+  return [
+    make(["עודף יצוא", "gs"], ["עודף יבוא", "gs"], 0.45),
+    make(["השקעות של זרים בארץ נטו", "inv"], ["השקעות של המשק בחו\"ל נטו", "inv"], 0.5),
+    make(["הלוואות שהתקבלו נטו", "loan"], ["הלוואות שניתנו נטו", "loan"], 0.4),
+    make(["העברות חד־צדדיות שהתקבלו נטו", "tr"], ["העברות חד־צדדיות שניתנו נטו", "tr"], 0.7),
+  ];
+}
+
+function bpNet(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const items = bpDrawNet(r);
+    if (!bpGood(bpTotals(bpEntries(items)))) return null;
+    const f = bpFacts(items, r);
+    return question(
+      {
+        id: "l6-net",
+        lessonId: L6,
+        topic: "נתוני נטו",
+        prompt: `להלן נתונים (נטו) ממאזן התשלומים של המשק, במיליוני דולרים: ${bpLine(shuffleWith(items, r))}. ${ask(r)}`,
+        explanation: `בנתוני נטו רושמים כל נתון רק בצד אחד. עודף יבוא בחובה, עודף יצוא בזכות. ${bpSolution(items)}`,
+        reports: bpBoardByAccount(items),
+      },
+      bookletChoices(r, [f.goods, f.current, f.reserves]),
+    );
+  });
+}
+
+/** Only the change in reserves (question 7). */
+function bpNetReserves(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const items = bpDrawNet(r);
+    const zero = r() < 0.5;
+    const used = zero ? items.slice(0, 3) : items;
+    const t = bpTotals(bpEntries(used));
+    if (t.reserves === 0) return null;
+    const say = (v: number) => `${bpReservesText(v)}.`;
+    const wrong = [[-t.reserves, "bp-reserves"] as W, ...bpSlipTotals(used).flatMap(([s, slip]): W[] => [[s.reserves, slip], [-s.reserves, "bp-reserves"]])]
+      .filter(([v]) => v !== t.reserves && v !== 0)
+      .map(([v, slip]): [string, SlipId] => [say(v), slip]);
+    return question(
+      {
+        id: "l6-net-reserves",
+        lessonId: L6,
+        topic: "יתרות המט\"ח",
+        prompt: `במאזן התשלומים של המשק נרשמו הנתונים הבאים, במיליוני דולרים: ${bpLine(shuffleWith(used, r))}${zero ? ", ובהעברות החד־צדדיות נטו לא היה שינוי" : ""}. מה קרה ליתרות המט"ח של המשק?`,
+        explanation: `כל נתון נטו נרשם בצד אחד: ${bpEntries(used).map(bpEntryText).join(", ")}. יתרות מט"ח = זכות − חובה = ${money(t.credit)} − ${money(t.debit)} = ${bpSigned(t.reserves)}.`,
+        reports: bpBoardByAccount(used),
+      },
+      singleChoices(r, say(t.reserves), wrong),
+    );
+  });
+}
+
+/** The change in reserves is given, one figure inside is not (question 8). */
+function bpUnknown(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const u = pick([10, 100], r);
+    const v = (from: number, to: number) => u * pick(steps(from, to, 1), r);
+    const target = pick(["import", "import", "export", "invest"] as const, r);
+    const items: BpItem[] = [
+      { ...bpData.importGoods(v(15, 60)), label: "יבוא סחורות ושירותים" },
+      { ...bpData.exportGoods(v(15, 60)), label: "יצוא סחורות ושירותים" },
+      { ...bpData.foreignInvest(v(2, 12)), label: "השקעות ישירות של פירמות זרות" },
+      bpData.grantsIn(v(3, 18)),
+      { ...bpData.loansIn(v(1, 8)), label: "הלוואות נטו לטווח קצר שהתקבלו" },
+      { ...bpData.repaid(v(1, 8)), label: "הלוואות לטווח ארוך שנפרעו על ידי המדינה" },
+    ];
+    const index = { import: 0, export: 1, invest: 2 }[target];
+    const t = bpTotals(bpEntries(items));
+    const x = items[index].e[0].v;
+    const rest = items.filter((_, i) => i !== index);
+    const sign = target === "import" ? -1 : 1;
+    // reserves = rest + sign·x, so x = sign·(reserves − rest).
+    const solve = (reserves: number, entries: BpEntry[]) => r2(sign * (reserves - bpTotals(entries).reserves));
+    if (t.reserves === 0 || solve(t.reserves, bpEntries(rest)) !== x) return null;
+    const wrongs: W[] = [
+      [solve(-t.reserves, bpEntries(rest)), "bp-reserves"],
+      [solve(0, bpEntries(rest)), "bp-reserves"],
+      ...rest.flatMap((item, i) => item.traps.map(([instead, slip]): W => [solve(t.reserves, rest.flatMap((o, j) => (i === j ? instead : o.e))), slip])),
+    ];
+    const usable = wrongs.filter(([w]) => w > 0 && w !== x);
+    if (new Set(usable.map(([w]) => w)).size < 4) return null;
+    const name = { import: "היבוא", export: "היצוא", invest: "ההשקעות הישירות של פירמות זרות" }[target];
+    const restTotals = bpTotals(bpEntries(rest));
+    return question(
+      {
+        id: "l6-unknown",
+        lessonId: L6,
+        topic: "מציאת נתון חסר",
+        prompt: `להלן נתונים ממאזן התשלומים של המשק, במיליוני דולרים: ${bpLine(rest)}. יתרות המט"ח ${t.reserves > 0 ? "גדלו" : "ירדו"} ב־${money(Math.abs(t.reserves))}. על כמה ${target === "invest" ? "עמדו" : "עמד"} ${name}?`,
+        explanation: `היתרות נתונות, ולכן הנעלם X הוא סעיף פנימי ב${target === "import" ? "חובה" : "זכות"}. חובה כולל יתרות = זכות: ${target === "import" ? `X + ${money(restTotals.debit)} ${t.reserves < 0 ? "−" : "+"} ${money(Math.abs(t.reserves))} = ${money(restTotals.credit)}` : `${money(restTotals.debit)} ${t.reserves < 0 ? "−" : "+"} ${money(Math.abs(t.reserves))} = ${money(restTotals.credit)} + X`}, ולכן X = ${money(x)}.`,
+      },
+      numberChoices(r, x, usable),
+    );
+  });
+}
+
+const BP_GAP = { currentIn: "תקבולי ריבית מחו\"ל", currentOut: "תשלומי ריבית לחו\"ל", capitalIn: "השקעות של תושבי חו\"ל בארץ", capitalOut: "השקעות של תושבי המשק בחו\"ל" };
+
+/** One line is missing; the current account tells where (question 12). */
+function bpMissing(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const v = () => pick(steps(50, 600, 10), r);
+    const items = [bpData.importGoods(v()), bpData.exportGoods(v()), bpData.grantsOut(pick(steps(50, 200, 10), r)), bpData.grantsIn(v()), bpData.loansIn(v()), bpData.repaid(v())];
+    const kind = pick(Object.keys(BP_GAP) as (keyof typeof BP_GAP)[], r);
+    const x = pick(steps(20, 150, 10), r);
+    const isCurrent = kind.startsWith("current");
+    const gap = kind.endsWith("In") ? x : -x;
+    const t = bpTotals(bpEntries(items));
+    const current = t.current + (isCurrent ? gap : 0);
+    const reserves = t.reserves + gap;
+    if (current === 0 || reserves === 0 || t.current === 0) return null;
+    const say = (k: keyof typeof BP_GAP) => `${BP_GAP[k]}, בסך ${money(x)}.`;
+    const wrong: [string, SlipId][] = [
+      ...(Object.keys(BP_GAP) as (keyof typeof BP_GAP)[]).filter((k) => k !== kind).map((k): [string, SlipId] => [say(k), "bp-missing"]),
+      ["לא חסרים נתונים. כל העסקאות נרשמו.", "bp-missing"],
+    ];
+    const balance = (n: number) => `${n > 0 ? "עודף" : "גירעון"} של ${money(Math.abs(n))}`;
+    return question(
+      {
+        id: "l6-missing",
+        lessonId: L6,
+        topic: "מציאת נתון חסר",
+        prompt: `להלן נתונים ממאזן התשלומים של המשק, במיליוני דולרים: ${bpLine(items)}. ידוע כי יתרות המט"ח ${reserves > 0 ? "גדלו" : "קטנו"} ב־${money(Math.abs(reserves))}, וכי בחשבון השוטף יש ${balance(current)}. אם חסר נתון אחד, מה הוא עשוי להיות?`,
+        explanation: `קודם בודקים את השוטף: לפי הנתונים הוא ב${balance(t.current)}, ונתון שהוא ב${balance(current)}. ${
+          isCurrent
+            ? `לכן חסרים ${money(x)} בצד ה${gap > 0 ? "זכות" : "חובה"} של החשבון השוטף. ריבית נרשמת בסחורות ושירותים, ולכן היא מתאימה. השקעות נרשמות בחשבון ההון ולא היו משנות את השוטף.`
+            : `השוטף תקין, ולכן החסר נמצא בחשבון ההון. סך הזכות פחות סך החובה הוא ${money(t.reserves)}, והשינוי ביתרות הוא ${money(reserves)}. לכן חסרים ${money(x)} בצד ה${gap > 0 ? "זכות" : "חובה"} של חשבון ההון. ריבית הייתה משנה את השוטף, ולכן היא לא מתאימה.`
+        }`,
+      },
+      singleChoices(r, say(kind), wrong),
+    );
+  });
+}
+
+/** Were all deals recorded? First the current account, then the whole balance (example 4, questions 13–14). */
+function bpRecorded(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const big = r() < 0.5;
+    const unit = big ? 50 : 1;
+    const v = (from: number, to: number) => unit * pick(steps(from, to, 1), r);
+    const items = [bpData.importGoods(v(6, 20)), bpData.exportGoods(v(6, 20)), bpData.grantsIn(v(2, 7)), bpData.loansIn(v(1, 9)), bpData.repaid(v(1, 7))];
+    const kind = pick(["capital", "capital", "both", "both", "none"] as const, r);
+    const amount = () => unit * pick([1, 2, 3, 4], r) * (r() < 0.5 ? 1 : -1);
+    const gc = kind === "both" ? amount() : 0;
+    const gk = kind === "none" ? 0 : amount();
+    const t = bpTotals(bpEntries(items));
+    const current = t.current + gc;
+    const reserves = t.reserves + gc + gk;
+    if (current === 0 || reserves === 0) return null;
+    const say = (c: number, k: number) => {
+      const parts = [
+        c ? `${c > 0 ? "מענקים שהתקבלו" : "מענקים שניתנו"} בסך ${money(Math.abs(c))}` : "",
+        k ? `${k > 0 ? "השקעות של תושבי חו\"ל במשק" : "השקעות של המשק בחו\"ל"} בסך ${money(Math.abs(k))}` : "",
+      ].filter(Boolean);
+      return parts.length ? `לא כל העסקאות נרשמו. ייתכן כי חסרים: ${parts.join(", וגם ")}.` : "ייתכן כי כל העסקאות נרשמו במאזן.";
+    };
+    const z = unit * pick([1, 2, 3], r);
+    const pairs: [number, number][] = [[0, gc + gk], [gc + gk, 0], [-gc, -gk], [gk, gc], [0, 0], [gc, -gk], [z, 0], [0, z], [0, -z], [-z, 0]];
+    const wrong = pairs.filter(([c, k]) => c !== gc || k !== gk).map(([c, k]): [string, SlipId] => [say(c, k), "bp-missing"]);
+    const balance = (n: number) => `${n > 0 ? "עודף" : "גירעון"} של ${money(Math.abs(n))}`;
+    return question(
+      {
+        id: "l6-recorded",
+        lessonId: L6,
+        topic: "האם הכול נרשם",
+        prompt: `להלן נתונים על משק מסוים, ב${big ? "מיליוני" : "מיליארדי"} דולרים: ${bpLine(items)}. ידוע שבחשבון השוטף קיים ${balance(current)}, ושיתרות המט"ח ${reserves > 0 ? "גדלו" : "קטנו"} ב־${money(Math.abs(reserves))}. איזו מהטענות הבאות היא הנכונה ביותר?`,
+        explanation: `שלב 1, החשבון השוטף: לפי הנתונים ${t.current === 0 ? "הוא מאוזן" : balance(t.current)}, ונתון ${balance(current)}. ${gc ? `חסרים ${money(Math.abs(gc))} בצד ה${gc > 0 ? "זכות" : "חובה"} של השוטף: מענקים ש${gc > 0 ? "התקבלו" : "ניתנו"}.` : "השוטף תקין, ולכן אסור להוסיף לו דבר."} שלב 2, כל המאזן: זכות ${money(t.credit + (gc > 0 ? gc : 0))} מול חובה כולל יתרות ${money(t.debit + (gc < 0 ? -gc : 0) + reserves)}. ${gk ? `חסרים ${money(Math.abs(gk))} בצד ה${gk > 0 ? "זכות" : "חובה"} של חשבון ההון: השקעות ${gk > 0 ? "של זרים במשק" : "של המשק בחו\"ל"}.` : "שני הצדדים שווים, ולכן ייתכן שהכול נרשם."}`,
+      },
+      singleChoices(r, say(gc, gk), shuffleWith(wrong.slice(0, 5), r).concat(wrong.slice(5)).slice(0, 5)),
+    );
+  });
+}
+
+/** Which deals moved one account (example 7). */
+function bpAffects(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const items = bpDrawDeals(r, 4);
+    if (!items) return null;
+    const goods = r() < 0.25;
+    const key = goods ? "goods" : "current";
+    const truth = items.map((item) => bpTotals(item.e)[key] !== 0);
+    const count = truth.filter(Boolean).length;
+    if (count === 0 || count === 4) return null;
+    const inAccount = (item: BpItem) => item.e.filter((e) => e.a === "gs" || (!goods && e.a === "tr"));
+    const name = goods ? "בחשבון הסחורות והשירותים" : "בחשבון השוטף";
+    return question(
+      {
+        id: "l6-affects",
+        lessonId: L6,
+        topic: "השפעה על החשבון השוטף",
+        prompt: `להלן ארבע עסקאות מתוך מאזן התשלומים של המשק לשנת ${year(r)}:\n${bpDealsText(items)}\nאילו מן העסקאות המתוארות השפיעו על הגירעון או העודף ${name}?`,
+        explanation: `בודקים כל עסקה בנפרד. עסקה לא משפיעה כשהיא נרשמת בשני צידי החשבון באותו סכום, או כשהיא לא נרשמת בו כלל. ${items
+          .map((item, i) => {
+            const own = inAccount(item);
+            const why = truth[i] ? `${own.map(bpEntryText).join(", ")}, ולכן השפיעה` : own.length ? `${own.map(bpEntryText).join(", ")}: אותו סכום בשני הצדדים, ולכן לא השפיעה` : `${item.e.map(bpEntryText).join(", ")}: לא נרשמת בחשבון הזה, ולכן לא השפיעה`;
+            return `עסקה ${ROMAN[i]}: ${why}.`;
+          })
+          .join(" ")}`,
+      },
+      { ...romanChoices(r, truth, () => "bp-affects", "עסקה", false) },
+    );
+  });
+}
+
+/** How one deal is written, cash included (the lecturer's software-licence example). */
+function bpRegister(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const name = pick(Object.keys(BP_DEALS), r);
+    const item = BP_DEALS[name](pick(steps(20, 200, 20), r), r);
+    const say = (entries: BpEntry[], cash = bpCash(entries)) =>
+      `${[...entries.map(bpEntryText), ...(cash ? [`יתרות מט"ח \u2066${bpSigned(cash)}\u2069`] : [])].join("; ") || "העסקה לא נרשמת במאזן"}.`;
+    const cash = bpCash(item.e);
+    const wrong: [string, SlipId][] = [
+      [say(item.e.map(flip)), "bp-side"],
+      ...item.traps.map(([instead, slip]): [string, SlipId] => [say(instead), slip]),
+      ...(cash ? [[say(item.e, -cash), "bp-reserves"] as [string, SlipId]] : []),
+      [say(item.e.map((e) => ({ ...e, a: e.a === "gs" ? "inv" : e.a === "inv" ? "gs" : e.a }))), "bp-invest"],
+      [say(item.e.map((e) => ({ ...e, a: e.a === "loan" ? "tr" : e.a === "tr" ? "loan" : e.a }))), "bp-grant"],
+    ];
+    return question(
+      {
+        id: "l6-register",
+        lessonId: L6,
+        topic: "רישום עסקה אחת",
+        prompt: `${item.text} כיצד תירשם העסקה במאזן התשלומים (במיליוני דולרים)?`,
+        explanation: `${say(item.e)} ${cash ? `המזומן משלים את המאזן: זכות − חובה = ${bpSigned(cash)}.` : "אין כאן תנועת מזומן, ולכן העסקה מתאזנת בתוך ארבעת החשבונות."} אשראי נרשם תמיד בצד הנגדי לסחורה, מתנה בסחורה נרשמת גם כיבוא או יצוא וגם כמענק, וקנייה של חברה או מניות היא השקעה.`,
+      },
+      singleChoices(r, say(item.e), wrong),
+    );
+  });
+}
+
+function bpConcepts(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["תשלומי ריבית ודיבידנד לתושבי חו\"ל נרשמים כיבוא של שירותי הון.", "bp-interest"],
+    ["פירעון הלוואה שהתקבלה בעבר מחו\"ל נרשם בצד החובה של חשבון ההלוואות.", "bp-repay"],
+    ["ציוד שהתקבל במתנה מחו\"ל נרשם גם כיבוא וגם כמענק שהתקבל.", "bp-gift"],
+    ["החשבון השוטף כולל את חשבון הסחורות והשירותים ואת ההעברות החד־צדדיות.", "bp-current"],
+    ["מכירת חברה ישראלית לחברה זרה אינה משפיעה על החשבון השוטף.", "bp-invest"],
+    ["יתרות המט\"ח הן הסעיף היחיד במאזן שיכול להיות חיובי או שלילי.", "bp-reserves"],
+    ["יצוא באשראי נרשם כיצוא, וכנגדו כהלוואה שניתנה.", "bp-credit"],
+    ["כשצד החובה של חשבון גדול מצד הזכות שלו, החשבון מצוי בגירעון.", "bp-sign"],
+    ["ייתכן גירעון בחשבון השוטף ובאותה שנה גידול ביתרות המט\"ח.", "bp-current"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["תשלומי ריבית על הלוואה מחו\"ל נרשמים בחשבון ההלוואות, יחד עם הקרן.", "bp-interest"],
+    ["פירעון הלוואה שהתקבלה בעבר מחו\"ל נרשם כמספר שלילי בצד הזכות.", "bp-repay"],
+    ["ציוד שהתקבל במתנה מחו\"ל אינו נרשם במאזן, כי לא שולם עליו.", "bp-gift"],
+    ["החשבון השוטף כולל את הסחורות והשירותים ואת ההלוואות.", "bp-current"],
+    ["מכירת חברה ישראלית לחברה זרה נרשמת כיצוא.", "bp-invest"],
+    ["כשסך הזכות גדול מסך החובה בארבעת החשבונות, יתרות המט\"ח קטנות.", "bp-reserves"],
+    ["ביבוא באשראי רושמים כיבוא רק את החלק ששולם במזומן.", "bp-credit"],
+    ["עודף יבוא פירושו עודף בחשבון הסחורות והשירותים.", "bp-sign"],
+    ["הוצאות של תיירים זרים בישראל נרשמות כיבוא.", "bp-tourism"],
+    ["קבלת הלוואה מחו\"ל מגדילה את העודף בחשבון השוטף.", "bp-current"],
+  ];
+  return { ...question(
+    {
+      id: "l6-concepts",
+      lessonId: L6,
+      topic: "מבנה המאזן",
+      prompt: pick(["איזה מההיגדים הבאים, העוסקים במאזן התשלומים, הוא הנכון ביותר?", "איזו מהטענות הבאות על מאזן התשלומים נכונה?"], rng),
+      explanation: "כסף יוצא נרשם בחובה וכסף נכנס בזכות. השוטף = סחורות ושירותים + מענקים, וחשבון ההון = הלוואות + השקעות. ריבית ודיבידנד הם יבוא או יצוא של שירותי הון, ורק הקרן נרשמת בהלוואות ובהשקעות. כל מעבר של סחורה בין מדינות הוא יבוא או יצוא, גם במתנה. יתרות מט\"ח = זכות − חובה.",
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  ), calc: false };
+}
+
+/* combined policy (review exercise 3, page 77) */
+
+/** Expansive or contractive money, with no starting state given (review 3, question 1). */
+function cpUnknownState(rng: Rng): SessionQuestion {
+  const up = rng() < 0.7;
+  const trues: [string, SlipId][] = up
+    ? [
+        ["אם במצב המוצא המשק באבטלה, תחול ירידה בשער הריבית ועלייה בצריכה הפרטית ובהשקעה הנקייה.", "cm-state"],
+        ["אם במצב המוצא המשק בתעסוקה מלאה, תחול עליית מחירים, ושער הריבית בסוף התהליך יהיה זהה לזה שבמצב המוצא.", "cm-state"],
+      ]
+    : [
+        ["בין אם המשק באבטלה ובין אם הוא בתעסוקה מלאה, יחולו עלייה בשער הריבית וירידה בתוצר.", "cm-state"],
+        ["גם אם במצב המוצא המשק בתעסוקה מלאה, הצריכה הפרטית וההשקעה יקטנו והמחירים לא ירדו.", "cm-prices"],
+      ];
+  const falses: [string, SlipId][] = up
+    ? [
+        ["בהכרח תחול ירידה בשער הריבית, אך לא ניתן לקבוע מה תהיה ההשפעה על התוצר.", "cm-state"],
+        ["אם במצב המוצא המשק בתעסוקה מלאה, תחול עליית מחירים שתביא בסוף התהליך לשער ריבית גבוה מזה שבמצב המוצא.", "cm-state"],
+        ["בכל מקרה תחול ירידה בתוצר שיווי המשקל.", "cm-direction"],
+        ["בהכרח תתרחש עליית מחירים, בכל מצב מוצא.", "cm-prices"],
+        ["אם במצב המוצא המשק באבטלה, שער הריבית ירד אך הצריכה הפרטית לא תשתנה.", "cm-c-rate"],
+        ["אם במצב המוצא המשק בתעסוקה מלאה, ההשקעה והתוצר יגדלו.", "cm-state"],
+      ]
+    : [
+        ["אם במצב המוצא המשק בתעסוקה מלאה, רק המחירים ירדו והתוצר לא ישתנה.", "cm-prices"],
+        ["רק אם במצב המוצא המשק באבטלה, תחול עלייה בשער הריבית.", "cm-only-if"],
+        ["בכל מקרה שער הריבית ירד וההשקעה תגדל.", "cm-direction"],
+        ["שער הריבית יעלה, אך הצריכה הפרטית לא תשתנה כי היא אינה תלויה בריבית.", "cm-c-rate"],
+        ["לא ניתן לקבוע מה יקרה לתוצר בלי לדעת מה מצב המוצא.", "cm-only-if"],
+      ];
+  return cmQuestion(
+    {
+      id: "l6-policy-unknown-state",
+      topic: "מוניטרית, מצב מוצא לא ידוע",
+      prompt: `במשק סגור הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, וההשקעה אינה תלויה בתוצר. הביקוש לכסף תלוי ברמת התוצר הלאומי. הבנק המרכזי החליט על מדיניות מוניטרית ${up ? "מרחיבה, ורכש כמות מהותית של אג\"ח מהציבור" : "מצמצמת, ומכר כמות מהותית של אג\"ח לציבור"}. מה מהבאים הוא הנכון ביותר?`,
+      explanation: up
+        ? "למצב המוצא אין ברירת מחדל, ולכן בודקים את שניהם. באבטלה: m↑ → r↓ → I↑ → AD↑ → Y*↑, ו-C עולה עם התוצר, בלי שינוי במחירים. בתעסוקה מלאה נוצר פער אינפלציוני, המחירים עולים באותו יחס כמו m, והריבית, ההשקעה, הצריכה והתוצר חוזרים למצב המוצא."
+        : "מדיניות מצמצמת פועלת אותו דבר בשני מצבי המוצא: m↓ → r↑ → I↓ → AD↓ → Y*↓, ו-C יורדת עם התוצר. המחירים במודל לא יורדים.",
+      lessonId: L6,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
+/** Spending financed by the central bank: three possible endings (review 3, question 2). */
+function cpCombined(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["בסוף התהליך המשק עשוי להיות בשיווי משקל בתעסוקה מלאה, ובמצב כזה שער הריבית יישאר ללא שינוי ביחס למצב המוצא.", "cm-combined"],
+    ["אם בסופו של דבר הריבית תהיה גבוהה מזו שבמצב המוצא, המשק יישאר באבטלה, הצריכה הפרטית תגדל וההשקעה תקטן.", "cm-combined"],
+    ["ייתכן כי תתרחש במשק עליית מחירים, ובמצב כזה שער הריבית בסוף התהליך יהיה זהה לזה שבמצב המוצא.", "cm-combined"],
+    ["בכל מקרה הצריכה הפרטית וכמות הכסף יגדלו.", "cm-combined"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["המשק בהכרח יגיע לשיווי משקל בתעסוקה מלאה.", "cm-combined"],
+    ["אם בסופו של דבר הריבית תהיה גבוהה מזו שבמצב המוצא, המשק יישאר באבטלה, אך לא ניתן לקבוע מה יקרה לצריכה הפרטית ולהשקעה.", "cm-combined"],
+    ["ייתכן כי תתרחש במשק עליית מחירים, ובמצב כזה הריבית בסוף התהליך תהיה נמוכה מזו שבמצב המוצא.", "cm-combined"],
+    ["ייתכן כי תתרחש במשק עליית מחירים, אך המשמעות היא שהמשק יישאר באבטלה.", "cm-prices"],
+    ["בהכרח תתרחש עליית מחירים, משום שכמות הכסף גדלה.", "cm-prices"],
+    ["המשק בהכרח יישאר באבטלה, משום שההשקעה בהכרח תקטן.", "cm-combined"],
+    ["כמות הכסף לא תשתנה, משום שהממשלה היא שלוותה את הכסף.", "cm-money"],
+  ];
+  return cmQuestion(
+    {
+      id: "l6-policy-combined",
+      topic: "מדיניות משולבת",
+      prompt: `משק סגור נמצא באבטלה. ${pick(["הצריכה הפרטית אינה תלויה בשער הריבית וההשקעה אינה תלויה בתוצר", "הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, וההשקעה תלויה בשער הריבית בלבד"], rng)}. הממשלה מעוניינת להביא את המשק לתעסוקה מלאה על ידי הגדלת הוצאותיה בגובה הפער הדפלציוני, ותממן זאת באמצעות מלווה מהבנק המרכזי. איזו מהטענות הבאות היא הנכונה ביותר?`,
+      explanation: CP_WHY,
+      lessonId: L6,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
+const CP_WHY =
+  "מלווה מהבנק המרכזי הוא כסף חדש, ולכן גם G↑ וגם m↑. התוצר עולה, ובשוק הכסף גדלים גם הביקוש (Ld) וגם ההיצע (m/P). מקרה 1: הריבית עולה, I יורדת והמשק נשאר באבטלה. מקרה 2: הריבית לא משתנה, I לא משתנה והמשק בתעסוקה מלאה. מקרה 3: ההיצע זז יותר מדי, הריבית יורדת זמנית ונוצר פער אינפלציוני. המחירים עולים, m/P זז בחזרה, והריבית וההשקעה חוזרות למצב המוצא. מקרה 3 זהה למקרה 2, מלבד עליית המחירים. בכל המקרים Y, C ו-m עולים.";
+
+/** One of the three endings is given; what happened to the rest? */
+function cpCase(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const n = pick([1, 2, 3] as const, r);
+    const out: Outcome = { Y: 1, C: 1, m: 1, r: n === 1 ? 1 : 0, I: n === 1 ? -1 : 0, P: n === 3 ? 1 : 0 };
+    const clue = {
+      1: "היצע הכסף גדל רק מעט, ולכן שוק הכסף התאזן בריבית גבוהה מזו שבמצב המוצא",
+      2: "היצע הכסף והביקוש לכסף נפגשו בדיוק בגובה הריבית ההתחלתית",
+      3: "היצע הכסף גדל כל כך, ששוק הכסף התאזן תחילה בריבית נמוכה מזו שבמצב המוצא",
+    }[n];
+    const vars: CmVar[] = n === 1 ? ["Y", "C", "I", "m", "P"] : ["Y", "r", "C", "I", "m", "P"];
+    const end = words(n === 1 ? "המשק יישאר באבטלה" : "המשק יגיע לתעסוקה מלאה", [[n === 1 ? "המשק יגיע לתעסוקה מלאה" : "המשק יישאר באבטלה", "cm-combined"]]);
+    return cmQuestion(
+      {
+        id: "l6-policy-case",
+        topic: "שלושת המקרים",
+        prompt: `משק סגור נמצא באבטלה. ${pick(CM_DEPS, r)}. הממשלה הגדילה את הוצאותיה בגובה הפער הדפלציוני, במימון מלווה מהבנק המרכזי. ידוע כי ${clue}. מה יהיה המצב בסוף התהליך, ביחס למצב המוצא?`,
+        explanation: `זהו מקרה ${n}. ${CP_WHY} בסיכום: ${(["Y", "r", "C", "I", "m", "P"] as CmVar[]).map((v) => cmSay(v, out[v])).join(", ")}.`,
+        lessonId: L6,
+      },
+      bookletChoices(r, [...cmFacts(out, shuffleWith(vars, r).slice(0, 4)), end]),
+    );
+  });
+}
+
+/** Three ways to pay for the same spending, with numbers. */
+function cpFinancing(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.75, 0.8, 0.9], r);
+    const x = pick(steps(20, 400, 20), r);
+    const k = r2(1 / (1 - mpc));
+    const cut = r2(mpc * x);
+    const net = r2(x - cut);
+    if (![cut, net].every(tenths) || cut === net) return null;
+    const trues: [string, SlipId][] = [
+      [`במימון במסים, הביקוש המצרפי יגדל תחילה ב־${money(net)} בלבד.`, "keynes-tax-effect"],
+      ["הדרך המרחיבה ביותר היא מלווה מהבנק המרכזי, והחלשה ביותר היא מסים.", "cm-financing"],
+      ["רק במימון במלווה מהבנק המרכזי כמות הכסף גדלה.", "cm-money"],
+      [`במימון במלווה מהציבור, הביקוש המצרפי יגדל תחילה ב־${money(x)}, אך המשק לא יגיע לתעסוקה מלאה.`, "cm-simple"],
+    ];
+    const falses: [string, SlipId][] = [
+      [`במימון במסים, הביקוש המצרפי יגדל תחילה ב־${money(x)}.`, "keynes-tax-effect"],
+      [`במימון במסים, הביקוש המצרפי יקטן תחילה ב־${money(cut)}.`, "keynes-tax-effect"],
+      ["במימון במסים הביקוש המצרפי לא ישתנה, כי המס מקזז את כל ההוצאה.", "keynes-balanced"],
+      ["במימון במלווה מהציבור כמות הכסף גדלה.", "cm-money"],
+      ["שלוש הדרכים מרחיבות באותה מידה, כי ההוצאה זהה.", "cm-financing"],
+      [`במימון במלווה מהציבור, התוצר יגדל ב־${money(r2(x * k))} בדיוק והמשק יגיע לתעסוקה מלאה.`, "cm-simple"],
+      ["הדרך המרחיבה ביותר היא מלווה מהציבור, כי הוא אינו משנה את כמות הכסף.", "cm-financing"],
+    ];
+    return cmQuestion(
+      {
+        id: "l6-policy-financing",
+        topic: "שלוש דרכי מימון",
+        prompt: `משק סגור נמצא באבטלה, והנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}. ההשקעה תלויה בשער הריבית בלבד. הממשלה תגדיל את הוצאותיה ב־${money(x)}, בדיוק בגובה הפער הדפלציוני, ושוקלת לממן זאת במסים, במלווה מהציבור או במלווה מהבנק המרכזי. איזו מהטענות הבאות נכונה?`,
+        explanation: `מסים: C יורדת ב-${dec(mpc)} × ${money(x)} = ${money(cut)}, ולכן AD עולה רק ב-${money(net)}. זו הדרך החלשה ביותר. מלווה מהציבור: AD עולה ב-${money(x)}, וכמות הכסף לא משתנה. לפי המכפיל ${dec(k)} התוצר היה גדל ב-${money(r2(x * k))}, אבל Y↑ → Ld↑ → r↑ → I↓, ולכן המשק נשאר באבטלה. מלווה מהבנק המרכזי: גם G↑ וגם m↑, שני מנועים במקביל, ולכן זו הדרך החזקה ביותר.`,
+        lessonId: L6,
+      },
+      statementChoices(r, [pick(trues, r)], falses),
+    );
+  });
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -3085,6 +4091,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     grossNet,
     netTaxes,
     sourcesAndUses,
+    sumNationalAccounts,
   ],
   [L2]: [
     household,
@@ -3101,6 +4108,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     vaGovernment("l2-review-va", L2, true),
     reviewReports,
     incomeFall,
+    sumApc,
   ],
   [L3]: [
     kEquilibrium,
@@ -3113,9 +4121,11 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
     kPolicy,
     kCompare,
     kFullEmployment,
+    sumNationalSaving,
   ],
-  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse],
-  [L5]: [cmFiscalUnemployment, cmFiscalFull, cmMonetaryUnemployment, cmMonetaryFull, cmContraction, cmTaxFinanced, cmPairs, cmGapRule, cmOnlyIf, cmModel, cmAlternatives, cmNumeric, cmConcepts],
+  [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse, sumOpenBalanced, sumBankOperation],
+  [L5]: [cmFiscalUnemployment, cmFiscalFull, cmMonetaryUnemployment, cmMonetaryFull, cmContraction, cmTaxFinanced, cmPairs, cmGapRule, cmOnlyIf, cmModel, cmAlternatives, cmNumeric, cmConcepts, sumPolicies("unemployment"), sumPolicies("full")],
+  [L6]: [bpComplete, bpDeals, bpRoman, bpNet, bpNetReserves, bpUnknown, bpMissing, bpRecorded, bpAffects, bpRegister, bpConcepts, cpUnknownState, cpCombined, cpCase, cpFinancing],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {

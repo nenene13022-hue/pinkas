@@ -7,7 +7,16 @@ export type ReportCell = { label: string; symbol: string; value: number; step?: 
 
 export type ReportAccount = { title: string; right: ReportCell[]; left: ReportCell[] };
 
-export type ReportBoard = { accounts: ReportAccount[]; steps: string[] };
+export type ReportBoard = {
+  accounts: ReportAccount[];
+  steps: string[];
+  /** Replaces the default heading, for boards other than the three reports. */
+  title?: string;
+  /** Column names, right then left. */
+  sides?: [string, string];
+  /** Closing line once every step is shown. */
+  note?: string;
+};
 
 export type ReportValues = {
   y: number;
