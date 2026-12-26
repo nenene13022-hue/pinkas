@@ -63,7 +63,8 @@ export function FlashcardDeck({ cards: allCards }: { cards: Flashcard[] }) {
   }
 
   function restart(nextMode: CardMode = mode) {
-    setMode(nextMode);
+    // Nothing left to review: another round goes back to the whole deck instead of an empty one.
+    setMode(nextMode === "missed" && missedCount === 0 ? "smart" : nextMode);
     setFrozen(null);
     setIndex(0);
     setFlipped(false);

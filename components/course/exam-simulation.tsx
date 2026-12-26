@@ -259,9 +259,11 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
           <p className="font-bold">להגיש את המבחן?</p>
           <p className="mt-1 text-muted-foreground">
             {answered < exam.deck.length
-              ? `${exam.deck.length - answered} שאלות בלי תשובה ייספרו כטעות.`
+              ? exam.deck.length - answered === 1
+                ? "שאלה אחת בלי תשובה תיספר כטעות."
+                : `${exam.deck.length - answered} שאלות בלי תשובה ייספרו כטעות.`
               : "ענית על כל השאלות."}
-            {exam.flags.some(Boolean) ? ` ${exam.flags.filter(Boolean).length} מסומנות בדגל.` : ""}
+            {flagText(exam.flags.filter(Boolean).length)}
           </p>
           <div className="mt-4 flex flex-wrap gap-2">
             <Button type="button" className="h-11" onClick={() => submit(exam, Date.now())}>
@@ -403,7 +405,7 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
           {passed
             ? `מעל הרף של ${EXAM.passCorrect}. ככה זה נראה ביום המבחן.`
             : `חסרות ${EXAM.passCorrect - correct} נכונות למעבר. הטעויות כבר מחכות בחזרה.`}
-          {unanswered ? ` ${unanswered} שאלות נשארו בלי תשובה.` : ""} זמן: {clock(used)}.
+          {unanswered > 1 ? ` ${unanswered} שאלות נשארו בלי תשובה.` : unanswered === 1 ? " שאלה אחת נשארה בלי תשובה." : ""} זמן: {clock(used)}.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <Button type="button" className="h-12 px-5 text-base" onClick={onRestart}>
@@ -458,4 +460,9 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
       </div>
     </div>
   );
+}
+
+function flagText(count: number) {
+  if (count === 0) return "";
+  return count === 1 ? " שאלה אחת מסומנת בדגל." : ` ${count} מסומנות בדגל.`;
 }

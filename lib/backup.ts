@@ -24,7 +24,13 @@ export function unpackBackup(text: string): Record<string, string> {
   } catch {
     throw new Error("הקוד נקטע או השתנה. כדאי להעתיק אותו שוב, במלואו.");
   }
-  const parsed = JSON.parse(json) as { v?: number; data?: Record<string, unknown> };
+  let parsed: { v?: number; data?: Record<string, unknown> };
+  try {
+    parsed = JSON.parse(json) as { v?: number; data?: Record<string, unknown> };
+  } catch {
+    throw new Error("הקוד נקטע או השתנה. כדאי להעתיק אותו שוב, במלואו.");
+  }
+  if (!parsed || typeof parsed !== "object") throw new Error("גרסת הגיבוי לא מוכרת.");
   if (parsed.v !== 1 || !parsed.data || typeof parsed.data !== "object") throw new Error("גרסת הגיבוי לא מוכרת.");
   const out: Record<string, string> = {};
   for (const [key, value] of Object.entries(parsed.data)) {

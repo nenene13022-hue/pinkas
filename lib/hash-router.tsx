@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 function subscribe(onStoreChange: () => void) {
   window.addEventListener("hashchange", onStoreChange);
@@ -16,6 +16,15 @@ function readHash() {
 
 export function useHashPath() {
   return useSyncExternalStore(subscribe, readHash, () => "/");
+}
+
+/** A new screen opens at its top, like a page load, instead of where the last one was scrolled. */
+export function useScrollToTopOnRoute(path: string) {
+  useEffect(() => {
+    // "#content" is the skip link: it jumps to the content and must keep its place.
+    const hash = window.location.hash;
+    if (hash === "" || hash.startsWith("#/")) window.scrollTo({ top: 0, left: 0 });
+  }, [path]);
 }
 
 export function AppLink({

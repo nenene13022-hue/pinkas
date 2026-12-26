@@ -42,10 +42,17 @@ function ReviewSession({
   lessons: ReviewLesson[];
   initial: ProgressState;
 }) {
-  const { recordLoose } = useProgress();
-  const [queue] = useState(() =>
-    reviewQueue(mistakeIds(initial), lessons, mulberry32(randomSeed())),
-  );
+  const { recordLoose, state } = useProgress();
+  const draw = (from: ProgressState) => reviewQueue(mistakeIds(from), lessons, mulberry32(randomSeed()));
+  const [queue, setQueue] = useState(() => draw(initial));
+  const [round, setRound] = useState(0);
+  // The list on screen stays fixed during a round; the count follows what is still open.
+  const stillOpen = new Set(mistakeIds(state));
+  const openCount = queue.filter((question) => stillOpen.has(question.id)).length;
+  const again = () => {
+    setQueue(draw(state));
+    setRound((value) => value + 1);
+  };
   const save = (results: { id: string; correct: boolean; selectedIndex: number }[]) => {
     recordLoose(
       groupByLesson(results, (result) => {
@@ -68,15 +75,16 @@ function ReviewSession({
 
   return (
     <div className="space-y-4">
-      <p className="inline-flex items-center gap-2 text-sm font-semibold text-destructive">
+      <p className={`inline-flex items-center gap-2 text-sm font-semibold ${openCount === 0 ? "text-primary" : "text-destructive"}`}>
         <CircleAlert className="size-4" aria-hidden />
-        {queue.length} שאלות פתוחות
+        {openCount === 0 ? "אין טעויות פתוחות" : openCount === 1 ? "שאלה פתוחה אחת" : `${openCount} שאלות פתוחות`}
       </p>
       <QuizRunner
-        quizId={queue.map((question) => question.id).join(",")}
+        quizId={`${round}:${queue.map((question) => question.id).join(",")}`}
         questions={play}
         onComplete={save}
         onPartial={save}
+        onRetry={again}
       />
     </div>
   );

@@ -10,6 +10,8 @@ export function BackupCard() {
   const [code, setCode] = useState("");
   const [paste, setPaste] = useState("");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  // A checked backup waiting for "yes": restoring overwrites what is on this device.
+  const [pending, setPending] = useState<Record<string, string> | null>(null);
   const file = useRef<HTMLInputElement>(null);
 
   function make() {
@@ -48,12 +50,23 @@ export function BackupCard() {
 
   function restore(text: string) {
     try {
-      const entries = unpackBackup(text);
-      for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
-      setMessage({ ok: true, text: `שוחזרו ${Object.keys(entries).length} פריטים. הדף נטען מחדש.` });
-      setTimeout(() => window.location.reload(), 900);
+      setPending(unpackBackup(text));
+      setMessage(null);
     } catch (error) {
+      setPending(null);
       setMessage({ ok: false, text: error instanceof Error ? error.message : "השחזור נכשל." });
+    }
+  }
+
+  function confirmRestore() {
+    if (!pending) return;
+    try {
+      for (const [key, value] of Object.entries(pending)) localStorage.setItem(key, value);
+      setMessage({ ok: true, text: `שוחזרו ${Object.keys(pending).length} פריטים. הדף נטען מחדש.` });
+      setPending(null);
+      setTimeout(() => window.location.reload(), 900);
+    } catch {
+      setMessage({ ok: false, text: "הדפדפן לא מאפשר לשמור את הנתונים." });
     }
   }
 
@@ -102,6 +115,22 @@ export function BackupCard() {
           />
         </div>
         <p className="text-xs text-muted-foreground">השחזור מחליף את ההתקדמות שבמכשיר הזה בזו שבגיבוי.</p>
+        {pending ? (
+          <div className="rounded-2xl border border-primary/40 bg-background p-4" role="alertdialog" aria-label="אישור שחזור">
+            <p className="font-semibold">לשחזר את הגיבוי?</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              ההתקדמות שבמכשיר הזה תוחלף בזו שבגיבוי. אי אפשר לבטל את זה אחר כך.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button type="button" className="h-11" onClick={confirmRestore}>
+                כן, לשחזר
+              </Button>
+              <Button type="button" variant="outline" className="h-11" onClick={() => setPending(null)}>
+                ביטול
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </div>
       {message ? (
         <p role="status" className={message.ok ? "text-sm text-success" : "text-sm text-destructive"}>

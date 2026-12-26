@@ -41,7 +41,7 @@ export function ReportBoard({ board, open = false }: { board: Board; open?: bool
         <ListChecks className="size-4 text-primary" aria-hidden />
         {board.title ?? "פתרון בשלושת הדוחות"}
       </p>
-      <div className={cn("grid gap-2", board.accounts.length > 1 && "sm:grid-cols-3")}>
+      <div className="grid gap-2">
         {board.accounts.map((account) => (
           <div key={account.title} className="rounded-xl border bg-card">
             <p className="border-b px-2 py-1.5 text-center text-sm font-semibold">{account.title}</p>

@@ -61,7 +61,7 @@ export function LessonScreen({
 
       <Tabs defaultValue="summary">
         <div className="sticky top-14 z-20 -mx-4 border-b bg-background px-4 py-2 md:top-0 md:-mx-8 md:px-8">
-          <TabsList className="flex h-12 w-full justify-stretch gap-1 overflow-x-auto bg-muted">
+          <TabsList className="flex h-12 w-full justify-stretch gap-1 overflow-x-auto bg-muted [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <TabsTrigger value="summary" className="h-10 min-w-0 flex-1 gap-1 px-1 text-xs sm:text-sm">
               <BookOpenText className="size-4 shrink-0" aria-hidden />
               סיכום

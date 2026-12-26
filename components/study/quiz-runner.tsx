@@ -159,6 +159,7 @@ export function QuizRunner({
   practice,
   onComplete,
   onPartial,
+  onRetry,
 }: {
   quizId: string;
   questions?: PlayQuestion[];
@@ -166,6 +167,8 @@ export function QuizRunner({
   onComplete: (results: Result[]) => void;
   /** Answers given before leaving a quiz unfinished. They count for review, not for the score. */
   onPartial?: (results: Result[]) => void;
+  /** Replaces "practice again" with a fresh draw from the caller, for lists that change as you answer. */
+  onRetry?: () => void;
 }) {
   const [round, setRound] = useState(0);
   const isClient = useSyncExternalStore(subscribeToNothing, clientOnly, serverOnly);
@@ -179,7 +182,7 @@ export function QuizRunner({
       practice={practice}
       onComplete={onComplete}
       onPartial={onPartial}
-      onRetry={() => setRound((value) => value + 1)}
+      onRetry={() => (onRetry ? onRetry() : setRound((value) => value + 1))}
     />
   );
 }

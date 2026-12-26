@@ -7,7 +7,7 @@ import { HomeScreen } from "@/components/home/home-screen";
 import { LessonScreen } from "@/components/lesson/lesson-screen";
 import { Dashboard } from "@/components/progress/dashboard";
 import { ReviewScreen } from "@/components/review/review-screen";
-import { useHashPath } from "@/lib/hash-router";
+import { useHashPath, useScrollToTopOnRoute } from "@/lib/hash-router";
 import type { Catalog } from "@/lib/content";
 import { lessonKey } from "@/lib/progress-logic";
 import { templateIds } from "@/lib/quiz-generate";
@@ -15,6 +15,7 @@ import { templateTopics } from "@/lib/review-queue";
 
 export function StudyApp({ catalog }: { catalog: Catalog }) {
   const path = useHashPath();
+  useScrollToTopOnRoute(path);
   const parts = path.split("/").filter(Boolean);
 
   if (parts[0] === "progress") {

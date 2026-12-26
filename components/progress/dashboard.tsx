@@ -96,7 +96,7 @@ export function Dashboard({
                 {stats.attempts > 0
                   ? `ניסיונות ${stats.attempts} · אחרון ${stats.lastScore}% · שיא ${stats.bestScore}%`
                   : "עוד אין ציון מלא"}
-                {stats.missed > 0 ? ` · ${stats.missed} טעויות פתוחות` : ""}
+                {stats.missed > 1 ? ` · ${stats.missed} טעויות פתוחות` : stats.missed === 1 ? " · טעות פתוחה אחת" : ""}
               </span>
             </span>
           </AppLink>

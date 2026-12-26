@@ -53,7 +53,7 @@ function NavLinks({ pathname }: { pathname: string }) {
               <Icon className="size-5" aria-hidden />
               {item.href === "/review" && mistakes > 0 ? (
                 <span className="absolute -top-1.5 -start-2 grid min-w-4 place-items-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-4 text-white">
-                  {mistakes > 9 ? "9+" : mistakes}
+                  {mistakes > 9 ? <bdi dir="ltr">9+</bdi> : mistakes}
                 </span>
               ) : null}
             </span>

@@ -54,6 +54,20 @@ function attempt<T>(rng: Rng, make: (rng: Rng) => T | null): T {
   throw new Error("could not draw a consistent question");
 }
 
+/**
+ * x ÷ (1 − leak) for a wrong answer built on a slip. Null when that slip would
+ * divide by zero or close to it (for example MPC + MPI = 1), so the wrong answer is left out.
+ */
+function slipDiv(x: number, leak: number): number | null {
+  const d = 1 - leak;
+  return d > 0.05 ? r2(x / d) : null;
+}
+
+/** Keeps only the wrong answers whose number could be computed. */
+function alts<T>(list: [number | null, T][]): [number, T][] {
+  return list.filter((item): item is [number, T] => item[0] !== null && Number.isFinite(item[0]));
+}
+
 /* ---------- statements ---------- */
 
 export const NONE = "כל התשובות האחרות שגויות";
@@ -325,7 +339,7 @@ function vaGovernment(id: string, lessonId: string, withFirmWages: boolean) {
           lessonId,
           topic: "ערכים מוספים עם ממשלה",
           prompt: `במשק קיימות שתי פירמות וממשלה. בשנה מסוימת הסתכמו מכירות פירמה א' ב־${money(salesA)} ש"ח${invA ? ` ומלאי הפירמה גדל ב־${money(invA)} ש"ח` : ", בלי שינוי במלאי"}. לפירמה א' לא היו רכישות${withFirmWages ? `, והיא שילמה לעובדיה שכר של ${money(firmWages)} ש"ח` : ""}. פירמה ב' רכשה מפירמה א' סחורה בשווי ${money(purchasesB)} ש"ח, מכרה סחורה בשווי ${money(salesB)} ש"ח, ומלאי פירמה ב' גדל ב־${money(invB)} ש"ח. הממשלה שילמה לעובדיה משכורות בסך ${money(wages)} ש"ח ורכשה מהפירמות סחורות בשווי ${money(govPurchases)} ש"ח. ${ask(r)}`,
-          explanation: `ערך מוסף א' = ${money(vaA)}. ערך מוסף ב' = ${money(salesB)} + ${par(invB)} − ${money(purchasesB)} = ${money(vaB)}. Y = סכום הערכים המוספים + שכר הממשלה = ${money(vaA)} + ${par(vaB)} + ${par(wages)} = ${money(y)}. רכישות הממשלה לא נכנסות ל-Y.${withFirmWages ? " שכר הפירמה כבר בתוך הערך המוסף, ולכן מתעלמים ממנו." : ""} G = ${money(wages)} + ${par(govPurchases)} = ${money(g)}. I = ${money(inv)}. C = ${money(sales)} − ${money(purchasesB)} − ${money(govPurchases)} = ${money(c)}. בדיקה: C + G + I = ${money(c + g + inv)} = Y.`,
+          explanation: `הערך המוסף של פירמה א' הוא ${money(vaA)}. הערך המוסף של פירמה ב' הוא ${money(salesB)} + ${par(invB)} − ${money(purchasesB)} = ${money(vaB)}. Y = סכום הערכים המוספים + שכר הממשלה = ${money(vaA)} + ${par(vaB)} + ${par(wages)} = ${money(y)}. רכישות הממשלה לא נכנסות ל-Y.${withFirmWages ? " שכר הפירמה כבר בתוך הערך המוסף, ולכן מתעלמים ממנו." : ""} G = ${money(wages)} + ${par(govPurchases)} = ${money(g)}. I = ${money(inv)}. C = ${money(sales)} − ${money(purchasesB)} − ${money(govPurchases)} = ${money(c)}. בדיקה: C + G + I = ${money(c + g + inv)} = Y.`,
         },
         bookletChoices(r, facts),
       );
@@ -1826,11 +1840,11 @@ const pEquilibrium = (open: boolean) => (rng: Rng): SessionQuestion =>
     const im = r2(im0 + p.mpm * y);
     const sg = r2(tax - g);
     if (![y, c, tax, im].every(Number.isInteger) || auto <= 0 || sg === 0) return null;
-    const noTaxY = r2(auto / (1 - p.mpc - p.mpi + p.mpm));
+    const noTaxY = slipDiv(auto, p.mpc + p.mpi - p.mpm);
     const facts = [
-      fact("התוצר בשיווי משקל במשק", y, [[noTaxY, "prop-tax"], [r2((auto + 2 * im0) * p.k), "calc"], [r2(y + g), "calc"]], stated, true),
+      fact("התוצר בשיווי משקל במשק", y, alts([[noTaxY, "prop-tax"], [r2((auto + 2 * im0) * p.k), "calc"], [r2(y + g), "calc"]]), stated, true),
       fact("הצריכה הפרטית", c, [[r2(a + p.mpc * y), "prop-tax"], [r2(c + tax), "prop-tax"]], stated, true),
-      fact("הכנסות הממשלה ממסים", tax, [[r2(p.t * noTaxY), "prop-tax"], [g, "budget-calc"]], stated, true),
+      fact("הכנסות הממשלה ממסים", tax, alts([[noTaxY === null ? null : r2(p.t * noTaxY), "prop-tax"], [g, "budget-calc"]]), stated, true),
       budget(sg, [[r2(sg + g), "budget-calc"]]),
       ...(open ? [trade(r2(im - ex), [[r2(ex - im0), "calc"]])] : []),
     ];
@@ -1869,9 +1883,8 @@ function pChange(rng: Rng): SessionQuestion {
     const dim = r2(p.mpm * dy);
     const dbd = r2(dg - dt);
     if (![first, dy, dt, dc, di, dim].every(tenths)) return null;
-    const closedK = r2(1 / (1 - p.mpc - p.mpi));
     const facts = [
-      changeFact("התוצר הלאומי", dy, [[r2(first * closedK), p.t ? "prop-tax" : "open-mpm"], [dg, "keynes-induced"], [r2(dy * 2), "calc"]]),
+      changeFact("התוצר הלאומי", dy, alts([[slipDiv(first, p.mpc + p.mpi), p.t ? "prop-tax" : "open-mpm"], [dg, "keynes-induced"], [r2(dy * 2), "calc"]])),
       changeFact("הצריכה הפרטית", dc, [[r2(p.mpc * dy), p.t ? "prop-tax" : "keynes-tax-effect"], [0, "keynes-balanced"]], true),
       ...(p.mpi ? [changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(p.mpi * dg), "keynes-induced"]], true)] : []),
       ...(open ? [changeFact("היבוא", dim, [[0, "open-mpm"], [r2(p.mpm * dg), "keynes-induced"]])] : []),
@@ -2098,7 +2111,7 @@ function pFixedTax(rng: Rng): SessionQuestion {
     const di = r2(p.mpi * dy);
     if (![first, dy, dt, dc, di].every(tenths)) return null;
     const facts = [
-      changeFact("התוצר הלאומי", dy, [[r2(first / (1 - p.mpc - p.mpi)), "prop-tax"], [first, "keynes-induced"], [-x, "keynes-tax-effect"]]),
+      changeFact("התוצר הלאומי", dy, alts([[slipDiv(first, p.mpc + p.mpi), "prop-tax"], [first, "keynes-induced"], [-x, "keynes-tax-effect"]])),
       changeFact("הצריכה הפרטית", dc, [[first, "keynes-induced"], [r2(p.mpc * dy), "prop-tax"], [dy, "calc"]], true),
       ...(p.mpi ? [changeFact("ההשקעה", di, [[0, "keynes-mpi"], [r2(p.mpi * first), "keynes-induced"]], true)] : []),
       deficitFact(-dt, [[-x, "prop-tax"], [0, "prop-tax"], [dt, "budget-sign"], [r2(-x - p.t * dy), "prop-tax"]]),
@@ -2158,11 +2171,11 @@ function pGapPolicy(rng: Rng): SessionQuestion {
     const ys = pick(steps(2000, 8000, 500), r);
     if (!Number.isInteger(og)) return null;
     const say = (v: number) => `להגדיל את הוצאותיה ב־${money(v)}.`;
-    const closedK = r2(1 / (1 - p.mpc - p.mpi));
+    const closedK = slipDiv(1, p.mpc + p.mpi);
     const right = say(need);
     const wrong: [string, SlipId][] = [
       [say(og), "gap-size"],
-      [say(r2(og / closedK)), "prop-tax"],
+      ...(closedK ? ([[say(r2(og / closedK)), "prop-tax"]] as [string, SlipId][]) : []),
       [say(r2(need * 1.5)), "calc"],
       [say(r2(need / 2)), "calc"],
       [`להגדיל את הוצאותיה ב־${money(need)} ולהטיל מס קבוע בסכום זהה.`, "keynes-balanced"],
@@ -2173,7 +2186,7 @@ function pGapPolicy(rng: Rng): SessionQuestion {
         lessonId: L4,
         topic: "סגירת פער עם מס יחסי",
         prompt: `רמת התוצר בשיווי משקל במשק סגור היא ${money(ys)}, ורמת התוצר בתעסוקה מלאה היא ${money(ys + og)}. ${leakText(p)}. על מנת להביא את המשק למצב של תעסוקה מלאה, על הממשלה –`,
-        explanation: `${mpeText(p)} פער התוצר ${money(og)}. הפער הדפלציוני = ${money(og)} ÷ ${dec(p.k)} = ${money(need)}, וזו התוספת להוצאות שסוגרת אותו. בלי לשים לב למס היחסי היו מקבלים מכפיל ${dec(closedK)} ותשובה אחרת.`,
+        explanation: `${mpeText(p)} פער התוצר ${money(og)}. הפער הדפלציוני = ${money(og)} ÷ ${dec(p.k)} = ${money(need)}, וזו התוספת להוצאות שסוגרת אותו. ${closedK ? `בלי לשים לב למס היחסי היו מקבלים מכפיל ${dec(closedK)} ותשובה אחרת.` : "בלי המס היחסי הנטייה השולית להוציא הייתה 1, ואז אין מכפיל סופי. לכן חייבים להתחשב במס."}`,
       },
       singleChoices(r, right, wrong.filter(([t]) => t !== right)),
     );
@@ -3213,7 +3226,7 @@ function sumOpenBalanced(rng: Rng): SessionQuestion {
       changeFact("החיסכון האישי", dsp, [[r2(dy - back), "keynes-tax-effect"], [-dsp, "consume-vs-save"], [0, "keynes-balanced"]]),
       changeFact("היבוא", dim, [[r2(mpm * x), "keynes-induced"], [0, "open-mpm"], [r2(mpm * x * k), "keynes-tax-effect"]]),
       changeFact("הגירעון בתקציב", 0, [[r2(x - mpc * x), "keynes-tax-effect"], [x, "budget-calc"]]),
-      changeFact("התוצר הלאומי", dy, [[r2(x * k), "keynes-tax-effect"], [x, "keynes-balanced"], [r2(first / (1 - mpc - mpi)), "open-mpm"]]),
+      changeFact("התוצר הלאומי", dy, alts([[r2(x * k), "keynes-tax-effect"], [x, "keynes-balanced"], [slipDiv(first, mpc + mpi), "open-mpm"]])),
     ];
     return question(
       {

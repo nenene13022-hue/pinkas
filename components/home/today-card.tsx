@@ -71,7 +71,7 @@ function TodayBody() {
           <h2 className="font-bold">{goalMet ? "היעד של היום הושג" : "היעד של היום"}</h2>
           <span className="inline-flex items-center gap-1 text-sm text-muted-foreground" title="ימי לימוד ברצף">
             <Flame className={cn("size-4", days > 0 && "text-destructive")} aria-hidden />
-            {days > 0 ? `${days} ימים ברצף` : "בלי רצף עדיין"}
+            {days > 1 ? `${days} ימים ברצף` : days === 1 ? "יום אחד ברצף" : "בלי רצף עדיין"}
           </span>
         </div>
         <div className="mt-4 space-y-3">
