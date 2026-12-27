@@ -4,7 +4,7 @@ import { applyCard, emptyProgress, groupByLesson, todayISO } from "../lib/progre
 import { templateIds } from "../lib/quiz-generate.ts";
 import { reviewQueue, templateTopics } from "../lib/review-queue.ts";
 import { mulberry32 } from "../lib/rng.ts";
-import { activityOn, buildExam, daysUntil, EXAM, examPassed, orderCards, streak } from "../lib/study-plan.ts";
+import { activityOn, buildExam, daysUntil, drawExam, EXAM, examPassed, orderCards, streak } from "../lib/study-plan.ts";
 
 const lessons = [
   { dir: "01-national-accounts", id: "national-accounts" },
@@ -13,7 +13,7 @@ const lessons = [
 
 test("exam has 20 distinct questions, ten from each lesson, five choices each", () => {
   for (let seed = 1; seed <= 30; seed += 1) {
-    const exam = buildExam(["national-accounts", "consumption"], {}, mulberry32(seed));
+    const exam = drawExam(buildExam(["national-accounts", "consumption"], {}, mulberry32(seed)))!;
     assert.equal(exam.length, EXAM.questions);
     assert.equal(new Set(exam.map((question) => question.id)).size, EXAM.questions);
     assert.equal(exam.filter((question) => question.lessonId === "consumption").length, 10);

@@ -12,7 +12,7 @@ export type ReportBoard = {
   steps: string[];
   /** Replaces the default heading, for boards other than the three reports. */
   title?: string;
-  /** Column names, right then left. */
+  /** Column names, right then left. Sources and uses when left out. */
   sides?: [string, string];
   /** Closing line once every step is shown. */
   note?: string;

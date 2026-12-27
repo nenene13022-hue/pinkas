@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import {
   STORAGE_KEY,
   applyCard,
@@ -13,6 +13,8 @@ import {
   type GradedAnswer,
   type ProgressState,
 } from "@/lib/progress-logic";
+import { clearProgress } from "@/lib/backup";
+import { parseSeen, SEEN_KEY, seenWithoutStale } from "@/lib/quiz-history";
 import { liveQuestionIds } from "@/lib/quiz-generate";
 
 type ProgressApi = {
@@ -75,6 +77,24 @@ function commit(next: ProgressState) {
   emit();
 }
 
+/** Removes answers to questions the site no longer has, so backups stay clean. */
+function dropStale(live: ReadonlySet<string>) {
+  try {
+    const progress = localStorage.getItem(STORAGE_KEY);
+    if (progress) {
+      const clean = JSON.stringify(withoutStale(parseProgress(progress), live));
+      if (clean !== JSON.stringify(parseProgress(progress))) commit(JSON.parse(clean) as ProgressState);
+    }
+    const seen = localStorage.getItem(SEEN_KEY);
+    if (seen) {
+      const clean = JSON.stringify(seenWithoutStale(parseSeen(seen), live));
+      if (clean !== seen) localStorage.setItem(SEEN_KEY, clean);
+    }
+  } catch {
+    // Stale answers are hidden anyway; this only tidies what is stored.
+  }
+}
+
 function currentState() {
   return parseProgress(getSnapshot() || null);
 }
@@ -82,6 +102,8 @@ function currentState() {
 export function ProgressProvider({ children }: { children: React.ReactNode }) {
   const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const state = useMemo(() => withoutStale(parseProgress(raw || null), LIVE_IDS), [raw]);
+
+  useEffect(() => dropStale(LIVE_IDS), []);
 
   const recordLesson = useCallback((key: string, results: GradedAnswer[]) => {
     commit(applyLessonQuiz(currentState(), key, results, new Date().toISOString()));
@@ -108,7 +130,14 @@ export function ProgressProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const reset = useCallback(() => {
+    try {
+      clearProgress(localStorage);
+    } catch {
+      // Nothing was saved, so there is nothing to clear.
+    }
     commit(emptyProgress());
+    // The score chart and the repeated mistakes read their own keys.
+    window.dispatchEvent(new StorageEvent("storage", { key: null }));
   }, []);
 
   const api = useMemo<ProgressApi>(

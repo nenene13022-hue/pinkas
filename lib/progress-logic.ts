@@ -33,6 +33,8 @@ export type ProgressState = {
   cards: Record<string, CardRecord>;
   courses: Record<string, CourseQuizRecord>;
   studyDays: string[];
+  /** Questions answered on the last study day, repeats included. */
+  answered?: { day: string; count: number };
 };
 
 export type GradedAnswer = {
@@ -67,6 +69,7 @@ export function parseProgress(raw: string | null): ProgressState {
       cards: data.cards,
       courses: data.courses ?? {},
       studyDays: Array.isArray(data.studyDays) ? data.studyDays : [],
+      ...(data.answered && typeof data.answered.count === "number" ? { answered: data.answered } : {}),
     };
   } catch {
     return emptyProgress();
@@ -88,6 +91,21 @@ export function scorePercent(correct: number, total: number) {
 function withStudyDay(state: ProgressState, day = todayISO()): ProgressState {
   if (state.studyDays.includes(day)) return state;
   return { ...state, studyDays: [...state.studyDays, day] };
+}
+
+/** Adds the questions really answered: an exam question left blank does not count. */
+function withAnswered(state: ProgressState, results: GradedAnswer[], at: string): ProgressState {
+  const day = todayISO(new Date(at));
+  const count = results.filter((result) => result.selectedIndex >= 0).length;
+  // Answers saved today before this counter existed are counted once each.
+  const before = state.answered?.day === day ? state.answered.count : answeredTemplates(state, day);
+  return { ...state, answered: { day, count: before + count } };
+}
+
+export function answeredTemplates(state: ProgressState, day: string) {
+  return Object.values(state.lessons)
+    .flatMap((lesson) => Object.values(lesson.questions))
+    .filter((record) => todayISO(new Date(record.at)) === day).length;
 }
 
 function blankLesson(): LessonRecord {
@@ -132,7 +150,7 @@ export function applyLessonQuiz(
     bestScore: Math.max(prev.bestScore ?? 0, pct),
     lastCompletedAt: at,
   };
-  return withStudyDay({ ...state, lessons });
+  return withStudyDay({ ...withAnswered(state, results, at), lessons });
 }
 
 export function applyLooseAnswers(
@@ -144,7 +162,7 @@ export function applyLooseAnswers(
   for (const group of groups) {
     writeAnswers(lessons, group.lessonKey, group.results, at);
   }
-  return withStudyDay({ ...state, lessons });
+  return withStudyDay({ ...withAnswered(state, groups.flatMap((group) => group.results), at), lessons });
 }
 
 export function applyMixedQuiz(

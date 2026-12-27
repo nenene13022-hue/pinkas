@@ -1,3 +1,4 @@
+import { isolateMath } from "@/components/study/isolate";
 import type { Formula } from "@/lib/schemas";
 
 const LETTERS: [string, string][] = [
@@ -57,9 +58,9 @@ export function FormulaSheet({ formulas }: { formulas: Formula[] }) {
               dir={hebrew.test(formula.expression) ? "rtl" : "ltr"}
               className="mt-3 rounded-2xl bg-formula px-3 py-3 text-center text-base font-semibold leading-relaxed"
             >
-              {formula.expression}
+              {hebrew.test(formula.expression) ? isolateMath(formula.expression) : formula.expression}
             </p>
-            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{formula.note}</p>
+            <p className="mt-3 text-sm leading-relaxed text-muted-foreground">{isolateMath(formula.note)}</p>
           </li>
         ))}
       </ol>

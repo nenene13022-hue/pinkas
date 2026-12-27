@@ -387,7 +387,7 @@ function QuizAttempt({
         <div ref={explainRef} className="animate-rise scroll-mb-28 rounded-3xl border bg-formula p-5" role="status">
           <p className="font-bold">{selected === correctChoice ? "נכון" : "לא הפעם"}</p>
           {selected !== correctChoice && slipText(slipFor(question, selected)) ? (
-            <p className="mt-1 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{slipText(slipFor(question, selected))}</p>
+            <p className="mt-1 rounded-xl bg-destructive/10 px-3 py-2 text-sm text-destructive">{isolateMath(slipText(slipFor(question, selected)) ?? "")}</p>
           ) : null}
           <Explanation text={question.explanation} className="mt-1 leading-relaxed" />
           {question.reports ? (

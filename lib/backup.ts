@@ -36,14 +36,44 @@ export function unpackBackup(text: string): Record<string, string> {
   for (const [key, value] of Object.entries(parsed.data)) {
     if (key.startsWith(BACKUP_PREFIX) && typeof value === "string") out[key] = value;
   }
+  if (Object.keys(out).length === 0) throw new Error("הגיבוי ריק. אין מה לשחזר.");
   return out;
 }
 
-export function readAll(storage: Storage) {
+export function readAll(storage: Pick<Storage, "length" | "key" | "getItem">) {
   const out: Record<string, string> = {};
   for (let index = 0; index < storage.length; index += 1) {
     const key = storage.key(index);
     if (key?.startsWith(BACKUP_PREFIX)) out[key] = storage.getItem(key) ?? "";
   }
   return out;
+}
+
+type KeyStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
+
+function clearKeys(storage: KeyStore, keep: (key: string) => boolean = () => false) {
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const key of keys) if (key?.startsWith(BACKUP_PREFIX) && !keep(key)) storage.removeItem(key);
+}
+
+/** Replaces everything saved here with the backup. If it cannot be written, what was here comes back. */
+export function restoreAll(storage: KeyStore, entries: Record<string, string>) {
+  const before = readAll(storage);
+  const write = (data: Record<string, string>) => {
+    clearKeys(storage);
+    for (const [key, value] of Object.entries(data)) storage.setItem(key, value);
+  };
+  try {
+    write(entries);
+  } catch (error) {
+    write(before);
+    throw error;
+  }
+}
+
+/** Settings, not progress: they stay after a reset. */
+const SETTINGS = ["pinkas-theme", "pinkas-exam-date-v1"];
+
+export function clearProgress(storage: KeyStore) {
+  clearKeys(storage, (key) => SETTINGS.includes(key));
 }

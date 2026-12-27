@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useProgress } from "@/components/progress/progress-provider";
+import { isolateMath } from "@/components/study/isolate";
 import { looksLikeFormula } from "@/lib/formula";
 import type { CardRecord } from "@/lib/progress-logic";
 import type { Flashcard } from "@/lib/schemas";
@@ -21,7 +22,7 @@ function Face({ text, className }: { text: string; className?: string }) {
         className,
       )}
     >
-      {text}
+      {formula ? text : isolateMath(text)}
     </p>
   );
 }

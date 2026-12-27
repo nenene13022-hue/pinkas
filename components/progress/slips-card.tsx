@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { isolateMath } from "@/components/study/isolate";
 import { parseSlips, SLIPS_KEY, topSlips } from "@/lib/slips";
 
 const subscribe = (listener: () => void) => {
@@ -28,7 +29,7 @@ export function SlipsCard() {
         <ul className="space-y-2">
           {slips.map((slip) => (
             <li key={slip.id} className="flex items-start justify-between gap-3 rounded-2xl border bg-card px-4 py-3">
-              <span className="text-sm leading-relaxed">{slip.text}</span>
+              <span className="text-sm leading-relaxed">{isolateMath(slip.text)}</span>
               <span className="shrink-0 rounded-full bg-destructive/10 px-3 py-1 text-sm font-bold text-destructive">{slip.count}×</span>
             </li>
           ))}

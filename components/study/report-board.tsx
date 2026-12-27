@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 function figure(value: number) {
   const text = new Intl.NumberFormat("en-US").format(Math.abs(value));
-  return value < 0 ? `(${text}-)` : text;
+  return value < 0 ? `(−${text})` : text;
 }
 
 /**
@@ -19,6 +19,7 @@ function figure(value: number) {
 export function ReportBoard({ board, open = false }: { board: Board; open?: boolean }) {
   const [step, setStep] = useState(open ? board.steps.length : 0);
   const done = step >= board.steps.length;
+  const sides = board.sides ?? ["מקורות", "שימושים"];
 
   const Cell = ({ cell }: { cell: ReportCell }) => {
     const shown = !cell.step || cell.step <= step;
@@ -45,12 +46,10 @@ export function ReportBoard({ board, open = false }: { board: Board; open?: bool
         {board.accounts.map((account) => (
           <div key={account.title} className="rounded-xl border bg-card">
             <p className="border-b px-2 py-1.5 text-center text-sm font-semibold">{account.title}</p>
-            {board.sides ? (
-              <div className="grid grid-cols-2 divide-x divide-x-reverse border-b text-center text-xs font-semibold text-muted-foreground">
-                <p className="py-1">{board.sides[0]}</p>
-                <p className="py-1">{board.sides[1]}</p>
-              </div>
-            ) : null}
+            <div className="grid grid-cols-2 divide-x divide-x-reverse border-b text-center text-xs font-semibold text-muted-foreground">
+              <p className="py-1">{sides[0]}</p>
+              <p className="py-1">{sides[1]}</p>
+            </div>
             <div className="grid grid-cols-2 divide-x divide-x-reverse">
               <ul className="space-y-0.5 p-1">
                 {account.right.map((cell, index) => (

@@ -68,7 +68,7 @@ export function ProgressRing({
           {value === null ? "—" : `${Math.round(value)}%`}
         </div>
         {caption ? (
-          <div className={cn("mt-1 text-[10px]", tone === "onPrimary" ? "font-semibold text-white/85" : "text-muted-foreground")}>
+          <div className={cn("mt-1 text-[11px]", tone === "onPrimary" ? "font-bold text-primary-foreground" : "text-muted-foreground")}>
             {caption}
           </div>
         ) : null}

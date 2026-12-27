@@ -1,8 +1,8 @@
 import type { CardRecord, ProgressState } from "./progress-logic.ts";
-import { todayISO } from "./progress-logic.ts";
-import { buildPracticeSession } from "./quiz-practice.ts";
-import type { SeenInfo } from "./quiz-session.ts";
-import type { Rng } from "./rng.ts";
+import { answeredTemplates, todayISO } from "./progress-logic.ts";
+import { generateOne, templateIds } from "./quiz-generate.ts";
+import { practiceOrder, takePractice, type SeenInfo, type SessionQuestion } from "./quiz-session.ts";
+import { mulberry32, shuffleWith, type Rng } from "./rng.ts";
 
 /* ---------- Flashcards ---------- */
 
@@ -34,14 +34,9 @@ export function orderCards<T extends { id: string }>(
 
 export const DAILY_GOAL = { questions: 12, cards: 10 } as const;
 
-/** Distinct questions and cards touched on a given local day. */
+/** Questions answered (repeats included) and distinct cards touched on a given local day. */
 export function activityOn(state: ProgressState, day = todayISO()) {
-  let questions = 0;
-  for (const lesson of Object.values(state.lessons)) {
-    for (const record of Object.values(lesson.questions)) {
-      if (todayISO(new Date(record.at)) === day) questions += 1;
-    }
-  }
+  const questions = state.answered?.day === day ? state.answered.count : answeredTemplates(state, day);
   let cards = 0;
   for (const record of Object.values(state.cards)) {
     if (todayISO(new Date(record.at)) === day) cards += 1;
@@ -76,10 +71,36 @@ export function daysUntil(isoDate: string, today = new Date()) {
 /** The real economics exam, as described in lesson 1: 20 questions, 2.5 hours, 12 correct to pass. */
 export const EXAM = { questions: 20, minutes: 150, passCorrect: 12 } as const;
 
-/** Twenty booklet-style questions spread evenly over the lessons, all with fresh numbers. */
+/** One exam question by its template and seed: enough to draw the very same question again. */
+export type ExamSlot = { lessonId: string; id: string; seed: number };
+
+/**
+ * Twenty booklet-style questions, spread evenly: with six lessons, each gives
+ * three or four, and which ones give four is drawn anew for every exam.
+ */
 export function buildExam(lessonIds: readonly string[], seen: Record<string, SeenInfo>, rng: Rng) {
-  const perLesson = Math.ceil(EXAM.questions / Math.max(lessonIds.length, 1));
-  return buildPracticeSession({ lessonIds, seen, rng, perLesson }).slice(0, EXAM.questions);
+  const base = Math.floor(EXAM.questions / Math.max(lessonIds.length, 1));
+  const extra = new Set(shuffleWith(lessonIds, rng).slice(0, EXAM.questions - base * lessonIds.length));
+  const slots = lessonIds.flatMap((lessonId) => {
+    const templates = practiceOrder(templateIds(lessonId).map((id) => ({ id })), seen, rng);
+    return takePractice(templates, base + (extra.has(lessonId) ? 1 : 0), rng).map(
+      ({ id }): ExamSlot => ({ lessonId, id, seed: Math.floor(rng() * 0x7fffffff) }),
+    );
+  });
+  return shuffleWith(slots, rng);
+}
+
+/** The questions behind the slots. Null when one of them no longer exists. */
+export function drawExam(slots: readonly ExamSlot[]): SessionQuestion[] | null {
+  const deck = slots.map((slot) => generateOne(slot.lessonId, slot.id, mulberry32(slot.seed)));
+  return deck.every((question) => question !== null) ? deck : null;
+}
+
+/** Changes whenever a question would read differently, for example after the site was updated. */
+export function examFingerprint(deck: readonly SessionQuestion[]) {
+  let hash = 5381;
+  for (const char of JSON.stringify(deck.map((q) => [q.prompt, q.choices, q.answer]))) hash = (Math.imul(hash, 33) ^ char.charCodeAt(0)) >>> 0;
+  return hash;
 }
 
 export function examPassed(correct: number) {

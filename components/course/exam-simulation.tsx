@@ -12,9 +12,10 @@ import { groupByLesson, lessonKey } from "@/lib/progress-logic";
 import { markAnswered, parseSeen, SEEN_KEY } from "@/lib/quiz-history";
 import { mulberry32, randomSeed } from "@/lib/rng";
 import type { SessionQuestion } from "@/lib/quiz-session";
-import { buildExam, EXAM, examPassed } from "@/lib/study-plan";
+import { buildExam, drawExam, EXAM, examFingerprint, examPassed, type ExamSlot } from "@/lib/study-plan";
 import { addAttempt, EXAM_HISTORY_KEY, parseHistory } from "@/lib/exam-history";
 import { recordSlip, slipFor, slipText } from "@/lib/slips";
+import { isolateMath } from "@/components/study/isolate";
 import { ReportBoard } from "@/components/study/report-board";
 import { ExamHistoryChart } from "@/components/progress/exam-history-chart";
 import { cn } from "@/lib/utils";
@@ -22,8 +23,9 @@ import { cn } from "@/lib/utils";
 const letters = ["א", "ב", "ג", "ד", "ה"];
 
 type ExamState = {
-  version: 1;
   startedAt: number;
+  /** Null for an exam saved whole by an earlier version of the site. */
+  slots: ExamSlot[] | null;
   deck: SessionQuestion[];
   answers: (number | null)[];
   flags: boolean[];
@@ -31,24 +33,40 @@ type ExamState = {
   submittedAt: number | null;
 };
 
-const storageKey = (courseId: string) => `pinkas-exam-v1-${courseId}`;
+type Loaded = { exam: ExamState | null; changed?: boolean };
 
-function load(courseId: string): ExamState | null {
+const storageKey = (courseId: string) => `pinkas-exam-v1-${courseId}`;
+const endOf = (exam: ExamState) => exam.startedAt + EXAM.minutes * 60_000;
+
+function load(courseId: string): Loaded {
   try {
-    const data = JSON.parse(localStorage.getItem(storageKey(courseId)) ?? "null") as ExamState | null;
-    if (!data || data.version !== 1 || !Array.isArray(data.deck) || data.deck.length === 0) return null;
-    return data;
+    const data = JSON.parse(localStorage.getItem(storageKey(courseId)) ?? "null");
+    if (!data) return { exam: null };
+    if (data.version === 1 && Array.isArray(data.deck) && data.deck.length > 0) return { exam: { ...data, slots: null } };
+    if (data.version !== 2 || !Array.isArray(data.slots) || data.slots.length === 0) return { exam: null };
+    const deck = drawExam(data.slots);
+    // After a site update the same seeds may give other questions, and the saved answers would not fit them.
+    if (!deck || examFingerprint(deck) !== data.print) return { exam: null, changed: data.submittedAt === null };
+    return { exam: { ...data, deck } };
   } catch {
-    return null;
+    return { exam: null };
   }
 }
 
+/** Saves the answers, flags and times; the questions are drawn again from their seeds. False when saving failed. */
 function store(courseId: string, state: ExamState | null) {
   try {
-    if (state) localStorage.setItem(storageKey(courseId), JSON.stringify(state));
-    else localStorage.removeItem(storageKey(courseId));
+    if (!state) {
+      localStorage.removeItem(storageKey(courseId));
+      return true;
+    }
+    const { startedAt, slots, deck, answers, flags, current, submittedAt } = state;
+    const rest = { startedAt, answers, flags, current, submittedAt };
+    const data = slots ? { version: 2, slots, print: examFingerprint(deck), ...rest } : { version: 1, deck, ...rest };
+    localStorage.setItem(storageKey(courseId), JSON.stringify(data));
+    return true;
   } catch {
-    // The exam still runs without storage; it just will not survive a reload.
+    return false;
   }
 }
 
@@ -92,15 +110,21 @@ export function ExamSimulation({
 
 function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string[] }) {
   const { recordMixed, state: progress } = useProgress();
-  const [exam, setExam] = useState<ExamState | null>(() => load(courseId));
+  const [loaded] = useState(() => load(courseId));
+  const [exam, setExam] = useState<ExamState | null>(loaded.exam);
   const [now, setNow] = useState(() => Date.now());
+  const [saveFailed, setSaveFailed] = useState(false);
+  // Results show right after handing in. Coming back later opens the start screen, with a way to them.
+  const [showResults, setShowResults] = useState(false);
+  // Time ran out while the exam was closed: ask, instead of handing in by itself.
+  const [lapsed, setLapsed] = useState(() => loaded.exam !== null && loaded.exam.submittedAt === null && Date.now() >= endOf(loaded.exam));
   const [confirming, setConfirming] = useState(false);
   const record = progress.courses[`${courseId}:exam`];
 
   const update = useCallback(
     (next: ExamState | null) => {
       setExam(next);
-      store(courseId, next);
+      setSaveFailed(!store(courseId, next));
     },
     [courseId],
   );
@@ -113,13 +137,17 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
     } catch {
       // Without history the draw is simply unordered.
     }
-    const deck = buildExam(lessonIds, parseSeen(raw).items, rng);
+    const slots = buildExam(lessonIds, parseSeen(raw).items, rng);
+    const deck = drawExam(slots);
+    if (!deck) return;
     const startedAt = Date.now();
     setNow(startedAt);
     setConfirming(false);
+    setLapsed(false);
+    setShowResults(false);
     update({
-      version: 1,
       startedAt,
+      slots,
       deck,
       answers: deck.map(() => null),
       flags: deck.map(() => false),
@@ -128,7 +156,7 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
     });
   }
 
-  const endsAt = exam ? exam.startedAt + EXAM.minutes * 60_000 : 0;
+  const endsAt = exam ? endOf(exam) : 0;
   const running = exam !== null && exam.submittedAt === null;
 
   const submit = useCallback(
@@ -153,7 +181,7 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
         const stamp = new Date(at).toISOString();
         for (const result of results) seen = markAnswered(seen, result.id, result.correct, stamp);
         localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
-        const end = Math.min(at, state.startedAt + EXAM.minutes * 60_000);
+        const end = Math.min(at, endOf(state));
         const history = addAttempt(parseHistory(localStorage.getItem(EXAM_HISTORY_KEY)), {
           at: new Date(end).toISOString(),
           correct,
@@ -165,7 +193,9 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
       } catch {
         // History only orders future practice.
       }
-      update({ ...state, submittedAt: Math.min(at, state.startedAt + EXAM.minutes * 60_000) });
+      update({ ...state, submittedAt: Math.min(at, endOf(state)) });
+      setLapsed(false);
+      setShowResults(true);
       window.scrollTo({ top: 0 });
     },
     [courseId, recordMixed, update],
@@ -177,24 +207,57 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
   }, [exam]);
 
   useEffect(() => {
-    if (!running) return;
-    // Ticks the clock, and hands the exam in when time runs out (also after reopening a stale one).
+    if (!running || lapsed) return;
+    // Ticks the clock, and hands the exam in when time runs out.
     const tick = () => {
       const at = Date.now();
       const current = examRef.current;
-      if (current && current.submittedAt === null && at >= current.startedAt + EXAM.minutes * 60_000) {
-        submit(current, at);
+      if (current && current.submittedAt === null && at >= endOf(current)) {
+        // A phone that slept through the end counts as being away.
+        if (at - endOf(current) > 5 * 60_000) setLapsed(true);
+        else submit(current, at);
       } else {
         setNow(at);
       }
     };
     const timer = window.setInterval(tick, 1000);
     return () => window.clearInterval(timer);
-  }, [running, submit]);
+  }, [running, lapsed, submit]);
 
-  if (!exam) {
+  if (exam && running && lapsed) {
+    const done = exam.answers.filter((answer) => answer !== null).length;
+    return (
+      <div className="rounded-3xl border bg-card p-5 shadow-soft">
+        <h2 className="text-xl font-bold">הזמן נגמר כשהמבחן היה סגור</h2>
+        <p className="mt-2 leading-relaxed text-muted-foreground">
+          המבחן עוד לא הוגש. {done === 0 ? "לא נענתה אף שאלה." : `נענו ${done} מתוך ${exam.deck.length} שאלות.`} אפשר להגיש אותו כמו שהוא, או לוותר עליו בלי ציון.
+        </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button type="button" className="h-12 px-5 text-base" onClick={start}>
+            <RotateCcw />
+            מבחן חדש, בלי להגיש
+          </Button>
+          <Button type="button" variant="outline" className="h-12 px-5 text-base" onClick={() => submit(exam, Date.now())}>
+            להגיש ולקבל ציון
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!exam || (!running && !showResults)) {
     return (
       <div className="space-y-4">
+        {loaded.changed ? (
+          <p role="status" className="rounded-2xl border bg-card px-4 py-3 text-sm">
+            האתר התעדכן מאז שהתחלת את המבחן הקודם, ולכן אי אפשר להמשיך אותו. הוא לא נרשם כציון.
+          </p>
+        ) : null}
+        {exam ? (
+          <Button type="button" variant="outline" className="h-12 w-full text-base sm:w-auto sm:px-8" onClick={() => setShowResults(true)}>
+            לתוצאות של המבחן האחרון
+          </Button>
+        ) : null}
         <div className="rounded-3xl border bg-card p-5 shadow-soft">
           <h2 className="text-xl font-bold">כמו ביום המבחן</h2>
           <ul className="mt-3 list-disc space-y-1.5 ps-5 leading-relaxed">
@@ -237,6 +300,11 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
 
   return (
     <div className="space-y-4">
+      {saveFailed ? (
+        <p role="alert" className="rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          הדפדפן לא הצליח לשמור את המבחן. אפשר להמשיך, אבל אם הדף ייסגר התשובות יאבדו.
+        </p>
+      ) : null}
       <div className="sticky top-14 z-20 -mx-4 flex items-center justify-between gap-3 border-b bg-background px-4 py-2 md:top-0 md:-mx-8 md:px-8">
         <span
           className={cn("inline-flex items-center gap-1.5 font-bold tabular-nums", left < 10 * 60_000 && "text-destructive")}
@@ -445,7 +513,7 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
                 </p>
               ) : null}
               {!ok && chosen !== null && slipText(slipFor(question, chosen)) ? (
-                <p className="mt-1 text-sm">{slipText(slipFor(question, chosen))}</p>
+                <p className="mt-1 text-sm">{isolateMath(slipText(slipFor(question, chosen)) ?? "")}</p>
               ) : null}
               <p className="mt-1 text-sm text-success">התשובה הנכונה: {question.choices[question.answer]}</p>
               <Explanation text={question.explanation} className="mt-2 text-sm leading-relaxed" />

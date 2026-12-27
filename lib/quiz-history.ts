@@ -30,3 +30,7 @@ export function markShown(state: SeenState, id: string, at: string): SeenState {
 export function markAnswered(state: SeenState, id: string, correct: boolean, at: string): SeenState {
   return { version: 1, items: { ...state.items, [id]: { at, correct } } };
 }
+
+export function seenWithoutStale(state: SeenState, live: ReadonlySet<string>): SeenState {
+  return { version: 1, items: Object.fromEntries(Object.entries(state.items).filter(([id]) => live.has(id))) };
+}

@@ -147,8 +147,15 @@ export function Dashboard({
       <div className="pt-2">
         {confirming ? (
           <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-card p-4">
-            <p className="me-auto text-sm">למחוק את כל הציונים והכרטיסים במכשיר הזה?</p>
-            <Button type="button" variant="destructive" onClick={reset}>
+            <p className="me-auto text-sm">למחוק את כל ההתקדמות במכשיר הזה? הציונים, הכרטיסים, הטעויות ומבחן פתוח יימחקו.</p>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                reset();
+                setConfirming(false);
+              }}
+            >
               מחיקה
             </Button>
             <Button type="button" variant="outline" onClick={() => setConfirming(false)}>

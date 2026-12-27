@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { Copy, Download, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { packBackup, readAll, unpackBackup } from "@/lib/backup";
+import { packBackup, readAll, restoreAll, unpackBackup } from "@/lib/backup";
 
 /** Copy or download all progress, and restore it on another device. */
 export function BackupCard() {
@@ -61,12 +61,12 @@ export function BackupCard() {
   function confirmRestore() {
     if (!pending) return;
     try {
-      for (const [key, value] of Object.entries(pending)) localStorage.setItem(key, value);
+      restoreAll(localStorage, pending);
       setMessage({ ok: true, text: `שוחזרו ${Object.keys(pending).length} פריטים. הדף נטען מחדש.` });
       setPending(null);
       setTimeout(() => window.location.reload(), 900);
     } catch {
-      setMessage({ ok: false, text: "הדפדפן לא מאפשר לשמור את הנתונים." });
+      setMessage({ ok: false, text: "הדפדפן לא מאפשר לשמור את הנתונים. ההתקדמות שבמכשיר לא השתנתה." });
     }
   }
 
