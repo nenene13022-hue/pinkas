@@ -103,7 +103,7 @@ export function CourseScreen({
                 <span className="mt-0.5 block text-xl font-bold">{lesson.title}</span>
                 <span className="mt-1 block text-pretty text-sm text-muted-foreground">{lesson.summary}</span>
                 <span className="mt-3 flex flex-wrap gap-2">
-                  <Badge variant="secondary">{lesson.homework}</Badge>
+                  <Badge variant="secondary" className="h-auto min-h-5 max-w-full shrink whitespace-normal">{lesson.homework}</Badge>
                   <Badge variant="outline">{lesson.cards} כרטיסים</Badge>
                   <Badge variant="outline">{lesson.questions} סוגי שאלות</Badge>
                   <Badge variant="outline">{lesson.readMinutes} דק׳ קריאה</Badge>

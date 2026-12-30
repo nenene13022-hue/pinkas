@@ -125,7 +125,7 @@ export function HomeScreen({
                       <span className="mx-2 text-border">·</span>
                       {lesson.title}
                     </span>
-                    <span className="shrink-0 text-muted-foreground">{lesson.homework}</span>
+                    <span className="max-w-[45%] text-end text-pretty text-muted-foreground">{lesson.homework}</span>
                   </li>
                 ))}
               </ul>

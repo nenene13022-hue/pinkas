@@ -41,25 +41,25 @@ test("reset keeps only the settings", () => {
   assert.deepEqual(store.all(), { "pinkas-theme": "dark", "pinkas-exam-date-v1": "2027-01-01", other: "z" });
 });
 
-const SIX = ["national-accounts", "consumption", "keynes", "open-banks", "combined-model", "balance-of-payments"];
+const ALL = ["national-accounts", "consumption", "keynes", "open-banks", "combined-model", "balance-of-payments", "fx-and-review"];
 
-test("six lessons: every exam has 20 questions, three or four from each, and redraws itself from its slots", () => {
-  const fours = new Set<string>();
+test("seven lessons: every exam has 20 questions, two or three from each, and redraws itself from its slots", () => {
+  const short = new Set<string>();
   for (let seed = 1; seed <= 60; seed += 1) {
-    const slots = buildExam(SIX, {}, mulberry32(seed));
+    const slots = buildExam(ALL, {}, mulberry32(seed));
     assert.equal(slots.length, 20);
     assert.equal(new Set(slots.map((slot) => slot.id)).size, 20);
-    for (const id of SIX) {
+    for (const id of ALL) {
       const count = slots.filter((slot) => slot.lessonId === id).length;
-      assert.ok(count === 3 || count === 4, `${id}: ${count}`);
-      if (count === 4) fours.add(id);
+      assert.ok(count === 2 || count === 3, `${id}: ${count}`);
+      if (count === 2) short.add(id);
     }
     const deck = drawExam(slots)!;
     const again = drawExam(JSON.parse(JSON.stringify(slots)))!;
     assert.deepEqual(again, deck);
     assert.equal(examFingerprint(again), examFingerprint(deck));
   }
-  assert.equal(fours.size, 6, "the extra questions rotate");
+  assert.equal(short.size, 7, "the lesson with fewer questions rotates");
   assert.equal(drawExam([{ lessonId: "keynes", id: "gone", seed: 1 }]), null);
 });
 

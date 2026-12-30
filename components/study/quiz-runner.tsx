@@ -93,15 +93,19 @@ export function promptSize(prompt: string) {
 
 function isolate(text: string) {
   const parts = text.split(/([A-Za-z][A-Za-z0-9.%≈\s=+×\-−/,()]*)/g).filter((part) => part !== "");
-  return parts.map((part, index) =>
-    /[A-Za-z]/.test(part) ? (
-      <bdi key={index} dir="ltr">
-        {part}
-      </bdi>
-    ) : (
-      <span key={index}>{part}</span>
-    ),
-  );
+  return parts.map((part, index) => {
+    if (!/[A-Za-z]/.test(part)) return <span key={index}>{part}</span>;
+    // What closes the Hebrew around the equation (a comma, a space, an outer bracket) stays with the Hebrew.
+    let end = part.replace(/[\s,.(]+$/, "").length;
+    const count = (sign: string) => part.slice(0, end).split(sign).length - 1;
+    while (part[end - 1] === ")" && count(")") > count("(")) end = part.slice(0, end - 1).trimEnd().length;
+    return (
+      <span key={index}>
+        <bdi dir="ltr">{part.slice(0, end)}</bdi>
+        {part.slice(end)}
+      </span>
+    );
+  });
 }
 
 export type PlayQuestion = SessionQuestion;

@@ -4087,6 +4087,700 @@ function cpFinancing(rng: Rng): SessionQuestion {
   });
 }
 
+/* ---------- lesson 7: the foreign currency market and the macro review ---------- */
+
+const L7 = "fx-and-review";
+const UP_DOWN = (up: boolean, a: string, b: string) => (up ? a : b);
+const plain = (q: SessionQuestion): SessionQuestion => ({ ...q, explanation: cmIsolate(q.explanation), calc: false });
+
+/** The fixed chain: the interest rate moves capital, capital moves the dollar, the dollar moves trade. */
+function fxRate(rng: Rng): SessionQuestion {
+  const up = rng() < 0.5;
+  const pair = (subject: string, [rise, fall]: [string, string], rises: boolean, slip: SlipId): Fact =>
+    words(`${subject} ${UP_DOWN(rises, rise, fall)}`, [[`${subject} ${UP_DOWN(rises, fall, rise)}`, slip]]);
+  const facts = [
+    pair("תנועות ההון לישראל", ["יגדלו", "יקטנו"], up, "fx-chain"),
+    pair("היצע המט\"ח", ["יגדל", "יקטן"], up, "fx-side"),
+    pair("שער החליפין", ["יעלה", "ירד"], !up, "fx-chain"),
+    words(up ? "יחול תיסוף של השקל" : "יחול פיחות של השקל", [[up ? "יחול פיחות של השקל" : "יחול תיסוף של השקל", "fx-terms"]]),
+    pair("היצוא", ["יגדל", "יקטן"], !up, "fx-trade"),
+    pair("היבוא", ["יגדל", "יקטן"], up, "fx-trade"),
+    pair("התוצר הלאומי", ["יעלה", "ירד"], !up, "fx-chain"),
+  ];
+  const act = up
+    ? pick(["נגיד הבנק המרכזי העלה את שער הריבית במשק", "הבנק המרכזי מכר לציבור אג\"ח, ושער הריבית במשק עלה", "הבנק המרכזי העלה את יחס הרזרבה, ושער הריבית במשק עלה"], rng)
+    : pick(["נגיד הבנק המרכזי הוריד את שער הריבית במשק", "הבנק המרכזי קנה מהציבור אג\"ח, ושער הריבית במשק ירד", "הבנק המרכזי הוריד את יחס הרזרבה, ושער הריבית במשק ירד"], rng);
+  return plain(question(
+    {
+      id: "l7-fx-rate",
+      lessonId: L7,
+      topic: "ריבית ושער החליפין",
+      prompt: `${act}. ${pick(["מה מהבאים צפוי שיקרה בשוק המט\"ח ובמשק?", "מה צפוי לקרות כתוצאה מכך?", "איזו מהטענות הבאות נכונה?"], rng)}`,
+      explanation: up
+        ? "התהליך: r↑ → CF↑, כי פיקדונות בישראל אטרקטיביים יותר. היצע המט\"ח גדל, ולכן E↓: הדולר זול יותר והשקל התחזק (תיסוף). דולר זול מגדיל את היבוא ומקטין את היצוא, ולכן Y↓. בדיקה: r ו-E תמיד בכיוונים הפוכים, ועליית ריבית מסתיימת בירידת תוצר."
+        : "התהליך: r↓ → CF↓, כי פיקדונות בישראל אטרקטיביים פחות. היצע המט\"ח קטן, ולכן E↑: הדולר יקר יותר והשקל נחלש (פיחות). דולר יקר מקטין את היבוא ומגדיל את היצוא, ולכן Y↑. בדיקה: r ו-E תמיד בכיוונים הפוכים, וירידת ריבית מסתיימת בעליית תוצר.",
+    },
+    bookletChoices(rng, facts),
+  ));
+}
+
+/** Which event could be behind a move of the dollar. Each pair: the dollar rises, the dollar falls. */
+const FX_CAUSES: [string, string, SlipId][] = [
+  ["הבנק המרכזי הוריד את שער הריבית.", "הבנק המרכזי העלה את שער הריבית.", "fx-chain"],
+  ["משקיעים זרים משכו פיקדונות מישראל.", "משקיעים זרים הגדילו את הפיקדונות שלהם בישראל.", "fx-side"],
+  ["יבואנים הגדילו את הזמנות הסחורה מחו\"ל.", "יבואנים צמצמו את הזמנות הסחורה מחו\"ל.", "fx-side"],
+  ["הביקוש בעולם למוצרים ישראליים ירד, ויצואנים מכרו פחות דולרים.", "הביקוש בעולם למוצרים ישראליים גדל, ויצואנים מכרו יותר דולרים.", "fx-side"],
+  ["הבנק המרכזי קנה כמות גדולה של דולרים.", "הבנק המרכזי מכר כמות גדולה של דולרים.", "fx-bank"],
+  ["יותר ישראלים טסו לחופשות בחו\"ל וקנו לשם כך דולרים.", "פחות ישראלים טסו לחופשות בחו\"ל, והביקוש לדולרים קטן.", "fx-side"],
+];
+
+function fxCause(rng: Rng): SessionQuestion {
+  const rises = rng() < 0.5;
+  const low = pick(steps(31, 39, 1), rng) / 10;
+  const high = r2(low + pick([0.1, 0.2, 0.3], rng));
+  const [from, to] = rises ? [low, high] : [high, low];
+  const list = shuffleWith(FX_CAUSES, rng);
+  const right = list[0][rises ? 0 : 1];
+  const wrong = list.slice(1).map((c): [string, SlipId] => [c[rises ? 1 : 0], c[2]]);
+  return plain(question(
+    {
+      id: "l7-fx-cause",
+      lessonId: L7,
+      topic: "מה הזיז את הדולר",
+      prompt: `שער החליפין של הדולר ${rises ? "עלה" : "ירד"} מ-${dec(from)} ₪ ל-${dec(to)} ₪. בהנחה ששאר הגורמים לא השתנו, מה מהבאים יכול להסביר זאת?`,
+      explanation: `E ${rises ? "עולה כשהביקוש לדולרים גדל (יבואנים, ישראלים שטסים או משקיעים בחו\"ל, בנק מרכזי שקונה דולרים) או כשההיצע קטן (פחות יצוא, פחות תנועות הון פנימה, ריבית נמוכה יותר)" : "יורד כשההיצע של דולרים גדל (יצואנים, תנועות הון פנימה, ריבית גבוהה יותר, בנק מרכזי שמוכר דולרים) או כשהביקוש קטן (פחות יבוא, פחות נסיעות)"}. כאן: ${right} כל שאר האפשרויות מזיזות את הדולר בכיוון ההפוך.`,
+    },
+    singleChoices(rng, right, wrong),
+  ));
+}
+
+/** What a move of the exchange rate means for the shekel and for whoever pays in dollars. */
+function fxMeaning(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const low = pick(steps(31, 39, 1), r) / 10;
+    const gap = pick([0.1, 0.2, 0.3], r);
+    const high = r2(low + gap);
+    const rises = r() < 0.5;
+    const usd = pick([500, 800, 1000, 1200, 2000, 3000], r);
+    const [from, to] = rises ? [low, high] : [high, low];
+    const before = Math.round(usd * from);
+    const after = Math.round(usd * to);
+    const diff = Math.abs(after - before);
+    const cost = (more: boolean, v: number) => `מחיר החופשה בשקלים ${more ? "יעלה" : "ירד"} ב־${money(v)} ₪`;
+    const facts = [
+      words(rises ? "השקל עבר פיחות" : "השקל עבר תיסוף", [[rises ? "השקל עבר תיסוף" : "השקל עבר פיחות", "fx-terms"]]),
+      words(rises ? "השקל נחלש מול הדולר" : "השקל התחזק מול הדולר", [[rises ? "השקל התחזק מול הדולר" : "השקל נחלש מול הדולר", "fx-terms"]]),
+      words(cost(rises, diff), [[cost(!rises, diff), "fx-trade"], [cost(rises, diff * 10), "calc"]]),
+      words(rises ? "כדאיות היצוא עלתה" : "כדאיות היצוא ירדה", [[rises ? "כדאיות היצוא ירדה" : "כדאיות היצוא עלתה", "fx-trade"]]),
+      words(rises ? "כדאיות היבוא ירדה" : "כדאיות היבוא עלתה", [[rises ? "כדאיות היבוא עלתה" : "כדאיות היבוא ירדה", "fx-trade"]]),
+    ];
+    return question(
+      {
+        id: "l7-fx-meaning",
+        lessonId: L7,
+        topic: "תיסוף ופיחות",
+        prompt: `שער החליפין ${rises ? "עלה" : "ירד"} מ-${dec(from)} ₪ לדולר ל-${dec(to)} ₪ לדולר. משפחה ישראלית מתכננת חופשה בחו"ל במחיר ${money(usd)} דולר. איזו מהטענות הבאות נכונה?`,
+        explanation: `תיסוף ופיחות מתארים את השקל, ולכן הם הפוכים לכיוון של E. כאן E ${rises ? "עלה: השקל נחלש, וזה פיחות" : "ירד: השקל התחזק, וזה תיסוף"}. החופשה עלתה ${money(usd)} × ${dec(from)} = ${money(before)} ₪, ועכשיו ${money(usd)} × ${dec(to)} = ${money(after)} ₪, הפרש של ${money(diff)} ₪. ${rises ? "דולר יקר: היבוא פחות כדאי, והיצואן מקבל יותר שקלים על כל דולר." : "דולר זול: היבוא כדאי יותר, והיצואן מקבל פחות שקלים על כל דולר."}`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** The central bank trades dollars to soften a sharp move (review exercise, question 25). */
+function fxIntervention(rng: Rng): SessionQuestion {
+  const buys = rng() < 0.6;
+  const say = (e: boolean, ex: boolean, tail: string) =>
+    `${e ? "עלייה" : "ירידה"} במחיר הדולר בשקלים, ${ex ? "עלייה ביצוא וירידה ביבוא" : "ירידה ביצוא ועלייה ביבוא"}, ו${tail}.`;
+  const slower = buys ? "התמתנות בקצב הירידה בתוצר הלאומי" : "התמתנות בקצב העלייה בתוצר הלאומי";
+  const faster = buys ? "האצה בקצב הירידה בתוצר הלאומי" : "האצה בקצב העלייה בתוצר הלאומי";
+  const right = say(buys, buys, slower);
+  const wrong: [string, SlipId][] = [
+    [say(!buys, !buys, faster), "fx-bank"],
+    [say(buys, !buys, faster), "fx-trade"],
+    [say(!buys, buys, slower), "fx-bank"],
+    [say(buys, buys, faster), "fx-accel"],
+    [buys ? "עלייה במחיר הדולר בשקלים והתפתחות תהליכים אינפלציוניים במשק." : "ירידה במחיר הדולר בשקלים וירידה ברמת המחירים במשק.", "cm-prices"],
+    [`${buys ? "ירידה" : "עלייה"} במחיר הדולר בשקלים, בלי השפעה על היצוא ועל היבוא.`, "fx-bank"],
+  ];
+  const story = buys
+    ? pick([
+        "במהלך משבר עולמי חלה ירידה עקבית בתוצר הלאומי, ובמקביל השקל התחזק מול הדולר ומול שאר המטבעות. הבנק המרכזי הודיע כי ישוב לרכוש כמויות גדולות של דולרים, לאחר שהפסיק לעשות זאת מספר חודשים.",
+        "המשק נמצא במיתון והתוצר הלאומי יורד. במקביל זורם לישראל הון זר, והדולר נחלש במהירות. הבנק המרכזי החליט לקנות דולרים בהיקף גדול.",
+      ], rng)
+    : pick([
+        "המשק נמצא באבטלה, אך התוצר הלאומי עולה בקצב מהיר. במקביל השקל נחלש בחדות מול הדולר. הבנק המרכזי החליט למכור כמויות גדולות של דולרים מיתרות המט\"ח שלו.",
+        "לאחר משבר, התוצר הלאומי עולה במהירות אך המשק עדיין באבטלה. שער הדולר מזנק, והבנק המרכזי מוכר דולרים בהיקף גדול כדי למתן את העלייה.",
+      ], rng);
+  return plain(question(
+    {
+      id: "l7-fx-intervention",
+      lessonId: L7,
+      topic: "התערבות הבנק המרכזי במט\"ח",
+      prompt: `${story} לאיזו מהתוצאות הבאות סביר שהפעולה תביא?`,
+      explanation: buys
+        ? "הבנק המרכזי קונה דולרים, ולכן הביקוש לדולרים גדל ו-E↑. דולר יקר מגדיל את היצוא ומקטין את היבוא, ולכן הביקוש המצרפי עולה. התוצר עדיין יורד בגלל המשבר, אבל לאט יותר: זו התמתנות. \"האצה\" היא ירידה מהירה יותר, וזה ההפך. המשק במיתון, ולכן אין לחץ אינפלציוני."
+        : "הבנק המרכזי מוכר דולרים, ולכן היצע הדולרים גדל ו-E↓. דולר זול מקטין את היצוא ומגדיל את היבוא, ולכן הביקוש המצרפי יורד. התוצר עדיין עולה, אבל לאט יותר: זו התמתנות. במודל המחירים לא יורדים.",
+    },
+    singleChoices(rng, right, wrong),
+  ));
+}
+
+/** The bank's own purchase of dollars is offset by the very same amount of bonds (review, question 19). */
+function fxSterilize(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick(RATIOS, r);
+    const m = r2(1 / R);
+    const x = pick([200, 400, 500, 600, 800, 1000, 1200, 2000], r);
+    const buys = r() < 0.65;
+    const say = (sell: boolean, v: number) => (sell ? `למכור לציבור אג"ח ממשלתיות בסך ${money(v)} מיליון ש"ח.` : `לרכוש מן הציבור אג"ח ממשלתיות בסך ${money(v)} מיליון ש"ח.`);
+    const right = say(buys, x);
+    const wrong: [string, SlipId][] = [
+      [say(!buys, x), "bank-direction"],
+      [say(buys, r2(x * R)), "bank-offset"],
+      [say(!buys, r2(x * R)), "bank-direction"],
+      [say(buys, r2(x * m)), "bank-offset"],
+      [say(buys, r2(x * (1 - R))), "bank-offset"],
+      ["לא לעשות דבר, משום שמסחר בדולרים אינו משפיע על כמות השקלים.", "fx-bank"],
+    ];
+    return question(
+      {
+        id: "l7-fx-sterilize",
+        lessonId: L7,
+        topic: "נטרול עסקת מט\"ח",
+        prompt: `יחס הרזרבה הנדרש כנגד פקדונות עו"ש הוא ${pct(R)}, והציבור מחזיק בידיו סכום קבוע במזומן. ${buys ? "כדי למתן את התחזקות השקל, הבנק המרכזי רוכש מהציבור דולרים" : "כדי למתן את היחלשות השקל, הבנק המרכזי מוכר לציבור דולרים"} בשווי ${money(x)} מיליון ש"ח. מה עליו לעשות במקביל, כדי שהפעולה לא תשפיע על כמות הכסף במשק?`,
+        explanation: `${buys ? "הבנק המרכזי קונה דולרים ומשלם בשקלים" : "הבנק המרכזי מוכר דולרים ומקבל שקלים"}: עירוי חיצוני ${buys ? "חיובי" : "שלילי"} של ${money(x)}. בלי נטרול הרזרבות ${buys ? "היו גדלות" : "היו קטנות"} ב-${money(x)} והעו"ש ב-${money(x)} × ${dec(m)} = ${money(r2(x * m))}. גם הנטרול הוא עירוי חיצוני עם אותו מכפיל, ולכן הסכום זהה: ${buys ? "מוכרים" : "קונים"} אג"ח ב-${money(x)}. מחשבים דרך המכפיל רק כשהציבור הוא שגרם לשינוי.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+function fxConcepts(rng: Rng): SessionQuestion {
+  const trues: [string, SlipId][] = [
+    ["עקומת הביקוש למט\"ח מייצגת בעיקר יבואנים, שצריכים לקנות דולרים.", "fx-side"],
+    ["תנועות הון לישראל הן חלק מהיצע המט\"ח.", "fx-side"],
+    ["תיסוף של השקל פירושו ירידה בשער החליפין.", "fx-terms"],
+    ["פיחות של השקל מגדיל את כדאיות היצוא.", "fx-trade"],
+    ["השינוי בריבית בישראל והשינוי בשער החליפין הם בכיוונים הפוכים.", "fx-chain"],
+    ["השער היציג נקבע בסוף היום, והשער הרציף מתעדכן לאורך יום המסחר.", "fx-terms"],
+    ["הבנק המרכזי יכול למתן תנודות חדות בשער הדולר, אך לא להילחם בכוחות השוק לאורך זמן.", "fx-bank"],
+  ];
+  const falses: [string, SlipId][] = [
+    ["עקומת הביקוש למט\"ח מייצגת בעיקר יצואנים, שמקבלים דולרים.", "fx-side"],
+    ["תנועות הון לישראל הן חלק מהביקוש למט\"ח.", "fx-side"],
+    ["תיסוף של השקל פירושו עלייה בשער החליפין.", "fx-terms"],
+    ["פיחות של השקל מוזיל את היבוא.", "fx-trade"],
+    ["כשהריבית בישראל עולה, גם שער החליפין עולה.", "fx-chain"],
+    ["ירידת ריבית בישראל מגדילה את תנועות ההון לישראל.", "fx-chain"],
+    ["כשהיצע המט\"ח גדל, הדולר מתייקר.", "fx-side"],
+    ["כשהבנק המרכזי קונה דולרים, השקל מתחזק.", "fx-bank"],
+    ["שער חליפין גבוה יותר פירושו שקל חזק יותר.", "fx-terms"],
+  ];
+  return plain(question(
+    {
+      id: "l7-fx-concepts",
+      lessonId: L7,
+      topic: "מושגים בשוק המט\"ח",
+      prompt: pick(["איזה מההיגדים הבאים, העוסקים בשוק המט\"ח, הוא הנכון ביותר?", "איזו מהטענות הבאות על שוק המט\"ח נכונה?"], rng),
+      explanation: "ביקוש למט\"ח: מי שקונה דולרים, בעיקר יבואנים. היצע: יצואנים ותנועות הון פנימה (CF). שער החליפין E הוא מחיר הדולר בשקלים. תיסוף: השקל התחזק ו-E↓. פיחות: השקל נחלש ו-E↑. דולר יקר טוב ליצוא ומייקר את היבוא. ריבית גבוהה מושכת הון זר, מגדילה את ההיצע ומורידה את E.",
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  ));
+}
+
+/** Value added with exports and imported inputs (review exercise, question 2). */
+function rvOpenValueAdded(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const [raw, made, branch] = pick([["עגבניות", "שימורי עגבניות", "שימורים"], ["תפוזים", "מיץ תפוזים", "מיצים"], ["זיתים", "שמן זית", "שמן"], ["חיטה", "קמח", "קמח"], ["ענבים", "יין", "יין"]] as const, r);
+    const v = (from: number, to: number) => pick(steps(from, to, 50), r);
+    const cA = v(400, 1200);
+    const toB = v(300, 800);
+    const exA = v(100, 500);
+    const cB = v(150, 700);
+    const gB = v(150, 500);
+    const exB = v(100, 500);
+    const invB = v(50, 250);
+    const im = pick(steps(20, 120, 20), r);
+    const vaA = cA + toB + exA;
+    const salesB = cB + gB + exB;
+    const vaB = salesB + invB - toB - im;
+    if (vaB <= 0) return null;
+    const y = vaA + vaB;
+    const c = cA + cB;
+    const ex = exA + exB;
+    const s = invB + ex - im;
+    const facts = [
+      fact("התוצר הלאומי הנקי", y, [[y + im, "va-imports"], [y + toB + im, "forgot-purchases"], [y - invB, "forgot-inventory"]], stated, true),
+      fact("הצריכה הפרטית", c, [[c + gB, "c-gov-purchases"], [c + toB, "forgot-purchases"]], stated, true),
+      fact("ההשקעה הנקייה במשק", invB, [[s, "in-vs-of"], [invB - im, "va-imports"]], stated, true),
+      r() < 0.5 ? fact("ההשקעה הנקייה של המשק", s, [[invB, "in-vs-of"], [invB + ex, "va-imports"]], stated, true) : fact("החיסכון של המשק", s, [[invB, "in-vs-of"], [invB + ex, "va-imports"]], stated, true),
+      trade(im - ex, [[-ex, "va-imports"], [im - exB, "calc"]]),
+    ];
+    return question(
+      {
+        id: "l7-open-value-added",
+        lessonId: L7,
+        topic: "חזרה: ערכים מוספים במשק פתוח",
+        prompt: `משק מייצר ${raw} ו${made}. הנתונים במיליוני ₪. ענף ה${raw} מכר לצרכנים פרטיים ב־${money(cA)}, לענף ה${branch} ב־${money(toB)}, וייצא ב־${money(exA)}. ענף ה${branch} מכר לצרכנים פרטיים ב־${money(cB)}, לממשלה ב־${money(gB)}, וייצא ב־${money(exB)}. בסוף השנה נשאר במלאי הענף ${made} בסך ${money(invB)}, והוא השתמש בייצור בחומרים מיובאים בסך ${money(im)}. לא היו שכר ממשלתי, מלאי פתיחה או פחת. ${ask(r)}`,
+        explanation: `ענף ה${raw}: ${money(cA)} + ${money(toB)} + ${money(exA)} = ${money(vaA)}. ענף ה${branch}: מכירות ${money(salesB)} + מלאי ${money(invB)} − רכישות ${money(toB)} − יבוא ${money(im)} = ${money(vaB)}. Y = ${money(y)}. C = ${money(cA)} + ${money(cB)} = ${money(c)}, G = ${money(gB)}, I = ${money(invB)}. יצוא ${money(ex)}, יבוא ${money(im)}: ${tradeText(im - ex)}. ההשקעה של המשק (= החיסכון של המשק) = I + (EX − IM) = ${money(invB)} + ${par(ex - im)} = ${money(s)}. בדיקה: C + G + I + EX − IM = ${money(c + gB + invB + ex - im)} = Y.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** Three reports from gross figures, "in the economy" against "of the economy" (class question 2). */
+function rvGrossReports(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const v = (from: number, to: number, step = 10) => pick(steps(from, to, step), r);
+    const dep = v(20, 100);
+    const c = v(400, 900);
+    const g = v(150, 400);
+    const im = v(150, 450);
+    const ex = v(150, 450);
+    const inv = v(150, 500);
+    const tax = v(200, 500);
+    const tr = v(40, 150);
+    const surplus = im - ex;
+    const y = c + g + inv - surplus;
+    const tn = tax - tr;
+    const sg = tn - g;
+    const national = inv - surplus;
+    const sp = national - sg;
+    if (surplus === 0 || sg === 0 || sp <= 0 || national <= 0 || dep === Math.abs(surplus)) return null;
+    const facts = [
+      fact("התוצר הלאומי הנקי", y, [[y + 2 * dep, "gross-net"], [y + dep, "gross-net"]], stated, true),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], [inv + dep, "gross-net"]], stated, true),
+      fact("ההשקעה הגולמית במשק", inv + dep, [[inv, "gross-net"], [national + dep, "in-vs-of"], [inv - dep, "gross-net"]], stated, true),
+      fact(pick(["ההשקעה הנקייה של המשק", "החיסכון של המשק"], r), national, [[inv, "in-vs-of"], [inv + surplus, "surplus-in-i"]], stated, true),
+      fact("החיסכון האישי", sp, [[sp - tr, "tn-transfers"], [national + sg, "budget-sign"], [sp + dep, "gross-net"]], stated, true),
+      budget(sg, [[tax - g, "tn-transfers"]]),
+    ];
+    return question(
+      {
+        id: "l7-gross-reports",
+        lessonId: L7,
+        topic: "חזרה: שלושת הדוחות מגולמי",
+        prompt: `להלן נתונים שנמדדו במשק בשנת ${year(r)} (במיליארדי שקלים): ${dataLine([["תוצר לאומי גולמי", y + dep], ["צריכה פרטית", c], ["צריכה ציבורית", g], ["יצוא סחורות ושירותים", ex], ["יבוא סחורות ושירותים", im], ["פחת", dep], ["מס הכנסה", tax], ["תשלומי העברה", tr]])}. כל רווחי הפירמות חולקו. ${ask(r)}`,
+        explanation: `עובדים בנקי: Y = ${money(y + dep)} − ${money(dep)} = ${money(y)}. TN = ${money(tax)} − ${money(tr)} = ${money(tn)}. I = Y + IM − C − G − EX = ${money(inv)}, ובגולמי ${money(inv)} + ${money(dep)} = ${money(inv + dep)}. SG = TN − G = ${money(sg)} (${budgetText(sg)}). SP = Y − TN − C = ${money(sp)}. השקעה של המשק = חיסכון של המשק = SP + SB + SG = ${money(national)}, והיא שונה מההשקעה במשק (${money(inv)}) בגלל סחר החוץ.`,
+        reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus, im, ex }, [
+          ["Y", `Y נקי = גולמי − פחת = ${money(y)}.`],
+          ["TN", `TN = מסים − תשלומי העברה = ${money(tn)}.`],
+          ["I", `במקורות ושימושים: I = ${money(inv)}.`],
+          ["BD", `בתקציב: BD = G − TN = ${money(-sg)}.`],
+          ["SG", `SG = −BD = ${money(sg)}.`],
+          ["SP", `ביצירת הון: SP = ${money(sp)}.`],
+        ]),
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/* Claims without numbers. Truth is found by going over every combination of small whole numbers. */
+
+type RvWorld = { sp: number; sb: number; sg: number; t: number; s: number; i: number };
+
+const RV_WORLDS: RvWorld[] = (() => {
+  const range = [-3, -2, -1, 0, 1, 2, 3];
+  return range.flatMap((sp) => range.flatMap((sb) => range.flatMap((sg) => range.map((t) => ({ sp, sb, sg, t, s: sp + sb + sg, i: sp + sb + sg + t })))));
+})();
+
+export const RV_CLAIMS: { text: string; holds: (w: RvWorld) => boolean; about: string }[] = [
+  { text: "ההשקעה הנקייה במשק הייתה חיובית", holds: (w) => w.i > 0, about: "i" },
+  { text: "ההשקעה הנקייה במשק הייתה שלילית", holds: (w) => w.i < 0, about: "i" },
+  { text: "החיסכון של המשק היה חיובי", holds: (w) => w.s > 0, about: "s" },
+  { text: "החיסכון של המשק היה שלילי", holds: (w) => w.s < 0, about: "s" },
+  { text: "חיסכון הממשלה היה חיובי", holds: (w) => w.sg > 0, about: "sg" },
+  { text: "חיסכון הממשלה היה שלילי", holds: (w) => w.sg < 0, about: "sg" },
+  { text: "למשק היה עודף יבוא", holds: (w) => w.t > 0, about: "t" },
+  { text: "למשק היה עודף יצוא", holds: (w) => w.t < 0, about: "t" },
+];
+
+const RV_CASES: { text: string; holds: (w: RvWorld) => boolean; only: boolean; why: string }[] = [
+  { text: "ההשקעה הנקייה במשק הייתה גדולה מסך החיסכון של הפרטים ושל הפירמות", holds: (w) => w.i > w.sp + w.sb, only: true, why: "I > SP + SB, ולכן SG + (IM − EX) חיובי. אם אחד מהשניים שלילי, השני חייב להיות חיובי. אם אחד מהם חיובי, על השני אי אפשר לדעת" },
+  { text: "ההשקעה הנקייה במשק הייתה קטנה מסך החיסכון של הפרטים ושל הפירמות", holds: (w) => w.i < w.sp + w.sb, only: true, why: "I < SP + SB, ולכן SG + (IM − EX) שלילי. אם אחד מהשניים חיובי, השני חייב להיות שלילי. אם אחד מהם שלילי, על השני אי אפשר לדעת" },
+  { text: "ההשקעה המקומית הגולמית הייתה קטנה מן הפחת", holds: (w) => w.i < 0, only: false, why: "השקעה גולמית קטנה מהפחת פירושה I נקייה שלילית. החיסכון של המשק ועוד עודף היבוא שווים ל-I, ולכן הסכום שלהם שלילי" },
+  { text: "הצריכה הפרטית הייתה גבוהה מן התוצר הלאומי הנקי, ובמשק פועלת ממשלה", holds: (w) => w.s < 0, only: false, why: "החיסכון של המשק = Y − C − G. כש-C גדולה מ-Y הוא שלילי בהכרח, וכך גם ההשקעה הנקייה של המשק. על ההשקעה במשק, על התקציב ועל סחר החוץ לא ידוע דבר מהנתון הזה לבדו" },
+];
+
+/** Is a claim forced by what is known? Null when the known facts contradict each other. */
+export function rvForced(known: ((w: RvWorld) => boolean)[], claim: (w: RvWorld) => boolean): boolean | null {
+  const left = RV_WORLDS.filter((w) => known.every((test) => test(w)));
+  return left.length === 0 ? null : left.every(claim);
+}
+
+function rvSigns(rng: Rng): SessionQuestion {
+  const c = pick(RV_CASES, rng);
+  const trues: [string, SlipId][] = [];
+  const falses: [string, SlipId][] = [];
+  for (const q of RV_CLAIMS) {
+    const alone = rvForced([c.holds], q.holds);
+    (alone ? trues : falses).push([`בהכרח ${q.text}.`, "necessarily"]);
+    if (alone) continue;
+    for (const p of RV_CLAIMS) {
+      if (p.about === q.about) continue;
+      const forced = rvForced([c.holds, p.holds], q.holds);
+      if (forced === null) continue;
+      const text = c.only ? `רק אם בנוסף ידוע כי ${p.text}, ניתן לקבוע בוודאות כי ${q.text}.` : `אם בנוסף ידוע כי ${p.text}, בהכרח ${q.text}.`;
+      (forced ? trues : falses).push([text, "necessarily"]);
+    }
+  }
+  // Half of the false claims sit close to the true ones: same two quantities, wrong signs.
+  const truth = pick(trues, rng);
+  const near = shuffleWith(falses.filter(([t]) => t.startsWith("בהכרח") === truth[0].startsWith("בהכרח")), rng).slice(0, 5);
+  const far = shuffleWith(falses.filter(([t]) => t.startsWith("בהכרח") !== truth[0].startsWith("בהכרח")), rng).slice(0, 2);
+  return { ...question(
+    {
+      id: "l7-signs",
+      lessonId: L7,
+      topic: "חזרה: בהכרח, רק אם",
+      prompt: `ידוע כי במשק פתוח, בשנה מסוימת, ${c.text}. על סמך נתון זה, איזה מההיגדים הבאים הוא הנכון ביותר?`,
+      explanation: `מיצירת ההון: I = SP + SB + SG + (IM − EX). ${c.why}. צריכה ציבורית ופרטית לא יכולות להיות שליליות, אבל כל חיסכון וגם ההשקעה הנקייה יכולים: השקעה נקייה שלילית כשהפחת גדול מההשקעה הגולמית. מה שכן נובע מהנתון: ${trues.map(([t]) => t).join(" ")}`,
+    },
+    statementChoices(rng, [truth], [...near, ...far]),
+  ), calc: false };
+}
+
+const RV_INCOME = [
+  "תשלומי שכר במגזר הפרטי.",
+  "תשלומי שכר לעובדי הממשלה.",
+  "משכורות של מורים ושוטרים.",
+  "רווחי הפירמות מפעילות שוטפת.",
+  "רווחים שהפירמות לא חילקו.",
+  "דיבידנד ששילמו הפירמות לבעלי המניות.",
+  "מס החברות ששילמו הפירמות.",
+  "הכנסות מריבית על הלוואות.",
+  "הכנסות מהשכרת דירות וקרקעות.",
+];
+const RV_TRANSFERS = [
+  "קצבאות זקנה המשולמות על ידי המדינה.",
+  "דמי אבטלה המשולמים על ידי המדינה.",
+  "קצבאות ילדים המשולמות על ידי המדינה.",
+  "קצבאות נכות המשולמות על ידי המדינה.",
+  "גמלאות הבטחת הכנסה המשולמות על ידי המדינה.",
+];
+
+/** Which item is outside national income, or the only one inside it (class question 4). */
+function rvIncomeItems(rng: Rng): SessionQuestion {
+  const outside = rng() < 0.65;
+  const right = pick(outside ? RV_TRANSFERS : RV_INCOME, rng);
+  const wrong = (outside ? RV_INCOME : RV_TRANSFERS).map((t): [string, SlipId] => [t, outside ? "income-items" : "income-transfers"]);
+  return { ...question(
+    {
+      id: "l7-income-items",
+      lessonId: L7,
+      topic: "חזרה: שמש ההכנסה הלאומית",
+      prompt: outside
+        ? pick(["איזה מהסעיפים הבאים אינו כלול בחישוב התוצר הלאומי של המשק?", "איזה מהסעיפים הבאים אינו חלק מההכנסה הלאומית?", "איזה מהסעיפים הבאים נכלל בהכנסה הפנויה של משקי הבית, אך אינו נכלל בתוצר הלאומי?"], rng)
+        : pick(["איזה מהסעיפים הבאים כלול בחישוב התוצר הלאומי של המשק?", "איזה מהסעיפים הבאים הוא חלק מההכנסה הלאומית?"], rng),
+      explanation: `התשובות מדברות על תשלומים, ולכן עובדים בשיטת ההכנסה הלאומית. שלוש קרניים: שכר (פרטי וציבורי), פירמות (מס חברות, רווחים שחולקו ורווחים שלא חולקו), רנטות וריביות. קצבאות ודמי אבטלה הם תשלומי העברה: אין מולם ייצור, ולכן הם לא בתוצר, אבל הם כן בהכנסה הפנויה. התשובה: ${right}`,
+    },
+    singleChoices(rng, right, wrong),
+  ), calc: false };
+}
+
+/** What must be known before a transfer of income raises consumption (class question 6, exercise question 8). */
+function rvRedistribution(rng: Rng): SessionQuestion {
+  if (rng() < 0.5) {
+    const toPoor = rng() < 0.65;
+    const goal = toPoor ? "שחלוקת ההכנסה הפנויה תהיה שוויונית יותר" : "שחלוקת ההכנסה הפנויה תהיה פחות שוויונית";
+    const goes = toPoor ? "תגדל" : "תקטן";
+    const cond = (what: string) => `אם נתון בנוסף כי לכל משקי הבית פונקציית צריכה ${what}, ניתן לקבוע בוודאות שהצריכה הפרטית במשק ${goes}.`;
+    const right = cond("זהה ובעלת נטייה שולית לצרוך פוחתת");
+    const wrong: [string, SlipId][] = [
+      ["לא יחול כל שינוי בצריכה הפרטית, לאור זאת שאין שינוי בהיקף המסים הנגבים.", "transfer-rule"],
+      [`הצריכה הפרטית בכל מקרה ${goes}, בשל השינוי בחלוקת ההכנסות.`, "transfer-rule"],
+      [cond("זהה"), "transfer-rule"],
+      [cond("בעלת נטייה שולית לצרוך פוחתת"), "transfer-rule"],
+      [cond("זהה ובעלת נטייה שולית לצרוך קבועה"), "transfer-rule"],
+      [cond("ליניארית"), "transfer-rule"],
+    ];
+    return { ...question(
+      {
+        id: "l7-redistribution",
+        lessonId: L7,
+        topic: "חזרה: העברת הכנסות",
+        prompt: `משק ${pick(["פתוח", "סגור"], rng)} מצוי בשיווי משקל באבטלה. האוצר מתכנן רפורמה במערכת המסים כך ${goal}, מבלי שיחול שינוי בסך תשלומי המסים. ${pick(["איזו מהטענות הבאות היא הנכונה ביותר?", "בנסיבות המתוארות, איזה מההיגדים הבאים הוא הנכון ביותר?"], rng)}`,
+        explanation: `צריך שני תנאים יחד: פונקציות צריכה זהות (אחרת אי אפשר להשוות בין MPC של עשיר ל-MPC של עני) ונטייה שולית פוחתת (אחרת ה-MPC שווה אצל כולם, והצריכה לא משתנה). בשני התנאים, ה-MPC של עני גבוה יותר, ולכן העברה ${toPoor ? "מעשירים לעניים מגדילה" : "מעניים לעשירים מקטינה"} את הצריכה. תנאי אחד לבדו לא מספיק.`,
+      },
+      singleChoices(rng, right, wrong),
+    ), calc: false };
+  }
+  const x = pick(steps(50, 500, 50), rng);
+  const rich = pick([2, 3], rng) / 10;
+  const poor = pick([8, 9], rng) / 10;
+  const right = "הנטייה השולית לצרוך של משלמי המס הנוסף נמוכה מזו של מקבלי ההעברות.";
+  const wrong: [string, SlipId][] = [
+    ["פונקציות הצריכה של כל המשפחות הן זהות.", "transfer-rule"],
+    ["הסכום שמשולם כתשלומי העברה חייב להיות גבוה מסכום המס הנוסף שנגבה.", "transfer-rule"],
+    ["הנטייה הממוצעת לחסוך של משלמי המס הנוסף גבוהה מזו של מקבלי ההעברות.", "avg-vs-marginal"],
+    ["הנטייה השולית לצרוך של משלמי המס הנוסף גבוהה מזו של מקבלי ההעברות.", "transfer-rule"],
+    ["הנטייה השולית לחסוך של משלמי המס הנוסף נמוכה מזו של מקבלי ההעברות.", "consume-vs-save"],
+    ["הנטייה הממוצעת לצרוך של משלמי המס הנוסף נמוכה מזו של מקבלי ההעברות.", "avg-vs-marginal"],
+  ];
+  return question(
+    {
+      id: "l7-redistribution",
+      lessonId: L7,
+      topic: "חזרה: העברת הכנסות",
+      prompt: `משק נמצא בשיווי משקל באבטלה. הממשלה מחליטה להגדיל את תשלומי ההעברה למשפחות ב־${money(x)} מיליון ₪, ולממן זאת בהעלאת מס ההכנסה על הכנסות גבוהות מאוד. מהו התנאי לכך שהפעולה תגדיל את הביקוש המצרפי ותקטין את האבטלה?`,
+      explanation: `הצריכה עולה רק אם מה שמוסיפים המקבלים גדול ממה שמורידים המשלמים, והשינוי בצריכה נקבע לפי הנטייה השולית. דוגמה: MPC של ${dec(rich)} אצל המשלמים מוריד ${money(r2(rich * x))}, ו-MPC של ${dec(poor)} אצל המקבלים מוסיף ${money(r2(poor * x))}. סך הכול C עולה ב-${money(r2((poor - rich) * x))}. נטייה ממוצעת לא קובעת, ופונקציות זהות לבדן לא מספיקות: צריך גם MPC פוחת.`,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
+/** The whole Keynesian model in one question: tax, imports, investment and full employment (class question 7). */
+function rvOpenModel(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: true });
+    if (!p) return null;
+    const a = pick(steps(150, 600, 50), r);
+    const i0 = pick(steps(50, 300, 50), r);
+    const g = pick(steps(100, 500, 50), r);
+    const ex = pick(steps(100, 400, 10), r);
+    const im0 = pick(steps(0, 150, 50), r);
+    const auto = a + i0 + g + ex - im0;
+    const y = r2(auto * p.k);
+    const slope = r2(p.mpc * (1 - p.t));
+    const c = r2(a + slope * y);
+    const inv = r2(i0 + p.mpi * y);
+    const im = r2(im0 + p.mpm * y);
+    const tax = r2(p.t * y);
+    const sg = r2(tax - g);
+    const surplus = r2(im - ex);
+    const sp = r2(y - tax - c);
+    const national = r2(inv - surplus);
+    const gap = pick(steps(20, 200, 10), r);
+    const og = r2(gap * p.k);
+    if (![y, c, inv, im, tax, og].every(Number.isInteger) || sg === 0 || surplus === 0 || sp === 0) return null;
+    if (r2(sp + sg) !== national) return null;
+    const facts = [
+      words("המשק נמצא בשיווי משקל באבטלה", [["המשק נמצא בשיווי משקל בתעסוקה מלאה", "gap-type"], ["במשק קיים פער אינפלציוני", "gap-type"]]),
+      budget(sg, [[r2(sg + g), "budget-calc"]]),
+      fact("ההשקעה הנקייה במשק", inv, [[national, "in-vs-of"], ...(p.mpi ? ([[i0, "keynes-mpi"]] as W[]) : [])], stated, true),
+      fact("ההשקעה הנקייה של המשק", national, [[inv, "in-vs-of"], [r2(inv + surplus), "surplus-in-i"]]),
+      trade(surplus, [[im, "import-not-surplus"]]),
+      fact("הצריכה הפרטית", c, [[r2(a + p.mpc * y), "prop-tax"], [r2(c - a), "calc"]], stated, true),
+      fact("החיסכון האישי", sp, [[r2(y - c), "yd-formula"], [r2(sp + sg), "in-vs-of"]]),
+      fact("הפער הדפלציוני", gap, [[og, "gap-size"]], stated, true),
+    ];
+    const fn = (n: number, m: number) => (m === 0 ? money(n) : n === 0 ? `${dec(m)}Y` : `${money(n)} + ${dec(m)}Y`);
+    return question(
+      {
+        id: "l7-open-model",
+        lessonId: L7,
+        topic: "חזרה: מודל קיינס המלא",
+        prompt: `במשק פתוח ידועות פונקציות הביקוש הבאות (במיליוני ₪): C = ${money(a)} + ${dec(p.mpc)}Yd, I = ${fn(i0, p.mpi)}, G = ${money(g)}, X = ${money(ex)}, IM = ${fn(im0, p.mpm)}. במשק קיים מס הכנסה בשיעור ${pct(p.t)} מההכנסה הלאומית (T = ${dec(p.t)}Y), וכל רווחי הפירמות מחולקים. התוצר הלאומי של תעסוקה מלאה הוא ${money(r2(y + og))}. בהתבסס על נתונים אלה, איזה מההיגדים הבאים, המתייחסים לרמת התוצר שבה מצוי המשק, הוא הנכון ביותר?`,
+        explanation: `1. C = ${money(a)} + ${dec(p.mpc)}(Y − ${dec(p.t)}Y) = ${money(a)} + ${dec(slope)}Y. 2. AD = C + I + G + X − IM = ${money(auto)} + ${dec(p.mpe)}Y. 3. Y* = ${money(auto)} ÷ ${dec(r2(1 - p.mpe))} = ${money(y)}, נמוך מ-${money(r2(y + og))}: אבטלה. 4. C = ${money(c)}, I = ${money(inv)}, IM = ${money(im)} (${tradeText(surplus)}), T = ${money(tax)} (${budgetText(sg)}). SP = Y − T − C = ${money(sp)}. השקעה של המשק = I − (IM − X) = ${money(national)}. פער התוצר ${money(og)}, k = ${dec(p.k)}, ולכן הפער הדפלציוני ${money(gap)}.`,
+      },
+      bookletChoices(r, facts),
+    );
+  });
+}
+
+/** A balanced budget rule while the economy has a deflationary gap (class question 8, exercise question 13). */
+function rvBalancedGap(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mpc = pick([0.5, 0.6, 0.75, 0.8, 0.9], r);
+    const k = K[String(mpc)];
+    const gap = pick(steps(100, 600, 50), r);
+    const og = r2(gap * k);
+    const x = pick(steps(100, 600, 50), r);
+    const first = r2(x * (1 - mpc));
+    if (x >= og || x === gap || ![og, first].every(Number.isInteger)) return null;
+    const trues: [string, SlipId][] = [
+      [`רמת התוצר הלאומי של שיווי משקל תעלה ב־${money(x)}, ולא יחול שינוי ברמת הצריכה הפרטית וההשקעה הנקייה במשק.`, "keynes-balanced"],
+      [`המשק יישאר באבטלה, והפער הדפלציוני יקטן ב־${money(first)} בלבד.`, "gap-size"],
+    ];
+    const falses: [string, SlipId][] = [
+      ["ייווצר במשק פער אינפלציוני, וכתוצאה מכך יחל תהליך של עליית מחירים.", "gap-type"],
+      ["רמת התוצר הלאומי של שיווי משקל תרד והאבטלה תחמיר, בשל הירידה בהכנסה הפנויה.", "keynes-balanced"],
+      ["רמת התוצר הלאומי של שיווי משקל לא תשתנה, משום שהשפעת הגידול בצריכה הציבורית תקוזז על ידי העלאת המסים.", "keynes-balanced"],
+      [`המשק יגיע לשיווי משקל בתעסוקה מלאה. הצריכה הציבורית תגדל ב־${money(x)} והצריכה הפרטית תגדל ב־${money(r2(og - x))}.`, "gap-size"],
+      [`רמת התוצר הלאומי של שיווי משקל תעלה ב־${money(r2(k * x))}, וההשקעה הנקייה תישאר ללא שינוי.`, "keynes-tax-effect"],
+      [`המשק יישאר באבטלה, והפער הדפלציוני יקטן ב־${money(x)}.`, "keynes-balanced"],
+    ];
+    const simple = pick(["הביקוש לכסף אינו תלוי בתוצר", "שער הריבית במשק קבוע", "הביקוש להשקעה והביקוש לצריכה פרטית אינם תלויים בשער הריבית"], r);
+    return question(
+      {
+        id: "l7-balanced-gap",
+        lessonId: L7,
+        topic: "חזרה: תקציב מאוזן ופער",
+        prompt: `משק סגור מצוי בשיווי משקל באבטלה, וקיים בו פער דפלציוני בגובה ${money(gap)}. במשק קיים מס קבוע, והממשלה שומרת תמיד על תקציב מאוזן. הנטייה השולית לצרוך מתוך ההכנסה הפנויה שווה ${dec(mpc)}. ידוע כי הביקוש להשקעה אינו תלוי בתוצר, וכי ${simple}. עתה מחליטה הממשלה להגדיל את הצריכה הציבורית בסך ${money(x)}. מה צפוי שיקרה במשק?`,
+        explanation: `המשפט "${simple}" אומר שזה המודל הפשוט. תקציב מאוזן: ΔT = ΔG = ${money(x)}. המס מוריד את C ב-${dec(mpc)} × ${money(x)} = ${money(r2(mpc * x))}, ולכן ΔAD = ${money(first)} בלבד. k = ${dec(k)}, ולכן ΔY = ${money(x)}. החץ החוזר מחזיר ל-C בדיוק ${money(r2(mpc * x))}, ולכן ΔC = 0. לתעסוקה מלאה נדרש פער תוצר של ${money(gap)} × ${dec(k)} = ${money(og)}, ולכן המשק נשאר באבטלה. הפער הדפלציוני קטן בגודל השינוי הראשוני בביקוש: ${money(first)}.`,
+      },
+      statementChoices(r, trues, falses),
+    );
+  });
+}
+
+/** Five different policies, each worked out on its own (exercise question 14). */
+function rvPolicies(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const p = drawLeak(r, { tax: true, open: true });
+    if (!p || !p.mpi) return null;
+    const slope = r2(p.mpc * (1 - p.t));
+    const need = pick(steps(50, 400, 50), r);
+    const og = r2(need * p.k);
+    const x = pick([100, 200, 300, 400, 500], r);
+    const u = pick([100, 200], r);
+    const first = r2(x * (1 - p.mpc));
+    const dy = r2(first * p.k);
+    const dc = r2(slope * dy - p.mpc * x);
+    const sg = r2(p.t * dy);
+    const uy = r2(u * p.k);
+    const ui = r2(u + p.mpi * uy);
+    const uc = r2(slope * uy);
+    const half = r2(need / 2);
+    if (![og, first, dy, dc, sg, uy, ui, uc, half].every(tenths) || dc === 0 || sg === 0 || x === need || dy === og) return null;
+    const invest = (i: number, c: number) => `אם המשקיעים יגדילו את ההשקעות ב־${money(u)}, בכל רמה של תוצר לאומי, תגדל ההשקעה ב־${money(i)} והצריכה הפרטית תגדל ב־${money(c)}.`;
+    const lump = `אם הממשלה תגדיל את הצריכה הציבורית ב־${money(x)} ותממן זאת במס קבוע באותו גודל, בנוסף על המס הקיים,`;
+    const move = (v: number) => `${v > 0 ? "תגדל" : "תקטן"} ב־${money(Math.abs(v))}`;
+    const trues: [string, SlipId][] = [
+      [invest(ui, uc), "keynes-induced"],
+      [`${lump} יגדל התוצר הלאומי ב־${money(dy)} והצריכה הפרטית ${move(dc)}.`, "prop-tax"],
+      [`${lump} ייווצר בתקציב הממשלה עודף של ${money(sg)}.`, "prop-tax"],
+      [`כדי להביא את המשק לתעסוקה מלאה, הממשלה יכולה להגדיל את הצריכה הציבורית ב־${money(need)} במימון אג"ח.`, "gap-size"],
+    ];
+    const falses: [string, SlipId][] = [
+      [invest(u, uc), "keynes-induced"],
+      [invest(ui, r2(p.mpc * uy)), "prop-tax"],
+      [`${lump} יישאר תקציב הממשלה מאוזן.`, "prop-tax"],
+      [`${lump} יגדל התוצר הלאומי ב־${money(dy)} והצריכה הפרטית לא תשתנה.`, "keynes-balanced"],
+      [`${lump} יגדל התוצר הלאומי ב־${money(r2(x * p.k))}.`, "keynes-tax-effect"],
+      [`כדי להביא את המשק לתעסוקה מלאה, על הממשלה להגדיל את הצריכה הציבורית ב־${money(og)} במימון אג"ח.`, "gap-size"],
+      [`כדי להביא את המשק לתעסוקה מלאה, על הממשלה להגדיל את הצריכה הציבורית ב־${money(need)} ולהטיל מס קבוע בסך ${money(half)}, בנוסף על המס הקיים.`, "keynes-tax-effect"],
+    ];
+    return question(
+      {
+        id: "l7-policies",
+        lessonId: L7,
+        topic: "חזרה: כמה מדיניות בשאלה אחת",
+        prompt: `במשק פתוח ידועים הנתונים הבאים: הנטייה השולית לחסוך מתוך ההכנסה הפנויה היא ${dec(r2(1 - p.mpc))}, הממשלה גובה מס בשיעור ${pct(p.t)} מהתוצר הלאומי, הנטייה השולית להשקיע היא ${dec(p.mpi)}, והנטייה השולית לייבא היא ${dec(p.mpm)}. הצריכה הציבורית קבועה, ותקציב הממשלה במצב המוצא מאוזן. הביקוש לכסף אינו תלוי בתוצר. המשק בשיווי משקל באבטלה, ופער התוצר הוא ${money(og)}. איזה מהמשפטים הבאים הוא הנכון ביותר?`,
+        explanation: `MPC = 1 − ${dec(r2(1 - p.mpc))} = ${dec(p.mpc)}. ${mpeText(p)} החץ החוזר מ-Y ל-C הוא ${dec(p.mpc)} × (1 − ${dec(p.t)}) = ${dec(slope)}. תוספת השקעה של ${money(u)}: ΔY = ${money(uy)}, ΔI = ${money(u)} + ${dec(p.mpi)} × ${money(uy)} = ${money(ui)}, ΔC = ${dec(slope)} × ${money(uy)} = ${money(uc)}. הוצאה של ${money(x)} במס קבוע: ΔAD = ${money(x)} − ${dec(p.mpc)} × ${money(x)} = ${money(first)}, ΔY = ${money(dy)}, ΔC = −${money(r2(p.mpc * x))} + ${dec(slope)} × ${money(dy)} = ${money(dc)}, והמס היחסי מוסיף עודף של ${dec(p.t)} × ${money(dy)} = ${money(sg)}. לתעסוקה מלאה צריך ΔAD = ${money(og)} ÷ ${dec(p.k)} = ${money(need)}, וכל מס נוסף מקטין אותו.`,
+      },
+      statementChoices(r, trues, falses),
+    );
+  });
+}
+
+/** Spending against a tax cut, and what changes once investment stops depending on output (exercise question 16). */
+function rvProposals(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const [mpc, mpi] = pick([[0.5, 0.1], [0.5, 0.25], [0.5, 0.3], [0.6, 0.15], [0.6, 0.2], [0.75, 0.05], [0.8, 0.1]] as const, r);
+    const k = K[String(r2(mpc + mpi))];
+    const gap = pick(steps(20, 400, 20), r);
+    const og = r2(gap * k);
+    const c1 = r2(mpc * og);
+    const y2 = r2(mpc * og);
+    const c2 = r2(mpc * gap + mpc * y2);
+    const k0 = K[String(mpc)];
+    const gap0 = r2(og / k0);
+    if (![og, c1, y2, c2, gap0].every(tenths)) return null;
+    const trues: [string, SlipId][] = [
+      ["אילו לא היה הביקוש להשקעה תלוי ברמת התוצר הלאומי, היו שתי ההצעות מביאות לאותה עלייה בצריכה הפרטית.", "keynes-induced"],
+      ["הצעה 1 תביא לעלייה גדולה יותר גם בתוצר הלאומי וגם בצריכה הפרטית.", "keynes-tax-effect"],
+      [`הצעה 2 תגדיל את התוצר הלאומי ב־${money(y2)} בלבד, והמשק יישאר באבטלה.`, "keynes-tax-effect"],
+    ];
+    const falses: [string, SlipId][] = [
+      ["שתי ההצעות יביאו את המשק לשיווי משקל בתעסוקה מלאה.", "keynes-tax-effect"],
+      ["הצעה 1 תביא לעלייה גדולה יותר בתוצר הלאומי, ואילו הצעה 2 תביא לעלייה גדולה יותר בצריכה הפרטית.", "keynes-induced"],
+      ["שתי ההצעות יביאו לאותה עלייה בצריכה הפרטית.", "keynes-mpi"],
+      ["אף אחת משתי ההצעות לא תביא את המשק לשיווי משקל בתעסוקה מלאה.", "gap-size"],
+      ["אילו לא היה הביקוש להשקעה תלוי ברמת התוצר הלאומי, היו שתי ההצעות מביאות את המשק לתעסוקה מלאה.", "keynes-tax-effect"],
+    ];
+    return question(
+      {
+        id: "l7-proposals",
+        lessonId: L7,
+        topic: "חזרה: הוצאה או הורדת מס",
+        prompt: `משק סגור, שבו הביקוש לכסף אינו תלוי בתוצר, מצוי בשיווי משקל באבטלה. במשק מס קבוע. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}, והנטייה השולית להשקיע מתוך התוצר הלאומי היא ${dec(mpi)}. פער התוצר הוא ${money(og)}. כדי להביא את המשק לתעסוקה מלאה הוצעו שתי הצעות: (1) להגדיל את הצריכה הציבורית בגודל הפער הדפלציוני, מבלי לשנות את המס. (2) להוריד את המס בגובה הפער הדפלציוני. איזו מהטענות הבאות היא הנכונה ביותר?`,
+        explanation: `MPE = ${dec(mpc)} + ${dec(mpi)}, k = ${dec(k)}, והפער הדפלציוני = ${money(og)} ÷ ${dec(k)} = ${money(gap)}. הצעה 1: ΔY = ${money(og)}, תעסוקה מלאה, ΔC = ${dec(mpc)} × ${money(og)} = ${money(c1)}. הצעה 2: ΔAD = ${dec(mpc)} × ${money(gap)} = ${money(r2(mpc * gap))} בלבד, ΔY = ${money(y2)}, ΔC = ${money(r2(mpc * gap))} + ${dec(mpc)} × ${money(y2)} = ${money(c2)}. בלי MPI: מוחקים את החץ החוזר ל-I ומחשבים מחדש. k = ${dec(k0)} והפער ${money(gap0)}. הצעה 1: ΔC = ${dec(mpc)} × ${money(og)} = ${money(c1)}. הצעה 2: ΔC = ${money(r2(mpc * gap0))} + ${dec(mpc)} × ${money(r2(mpc * og))} = ${money(r2(mpc * gap0 + mpc * mpc * og))}. אותה עלייה בצריכה, אבל רק הצעה 1 מגיעה לתעסוקה מלאה.`,
+      },
+      statementChoices(r, trues, falses),
+    );
+  });
+}
+
+/** Reaching a target quantity of money with either tool (class question 10). */
+function rvBankTarget(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick([0.1, 0.2, 0.25, 0.4, 0.5], r);
+    const next = pick([0.1, 0.2, 0.25, 0.4, 0.5], r);
+    if (R === next) return null;
+    const reserves = pick(steps(100, 1000, 100), r);
+    const cash = pick(steps(100, 600, 50), r);
+    const dep = r2(reserves / R);
+    const dep2 = r2(reserves / next);
+    const m1 = r2(dep + cash);
+    const m2 = r2(dep2 + cash);
+    const res2 = r2(dep2 * R);
+    const cut = next > R;
+    const bonds = Math.abs(r2(reserves - res2));
+    const gap = Math.abs(r2(m1 - m2));
+    if (![dep, dep2, res2].every(Number.isInteger)) return null;
+    const other = r2(cut ? next + 0.2 : next / 2);
+    const both = (ratio: number, v: number, sell = cut) =>
+      `${cut ? "להעלות" : "להוריד"} את יחס הרזרבה ל־${pct(ratio)}, או ${sell ? "למכור לציבור" : "לקנות מהציבור"} אג"ח בסך ${money(v)} מיליון ₪.`;
+    const right = both(next, bonds);
+    const wrong: [string, SlipId][] = [
+      [both(next, bonds, !cut), "bank-direction"],
+      [both(other, bonds), "bank-ratio"],
+      [both(next, gap), "bank-ratio"],
+      ...(res2 !== bonds ? ([[both(next, res2), "bank-target"]] as [string, SlipId][]) : []),
+      ...(res2 !== bonds ? ([[both(other, res2), "bank-target"]] as [string, SlipId][]) : []),
+      [both(other, gap), "bank-ratio"],
+    ];
+    if (!Number.isInteger(r2(other * 100))) return null;
+    return question(
+      {
+        id: "l7-bank-target",
+        lessonId: L7,
+        topic: "חזרה: יעד לכמות הכסף",
+        prompt: `הציבור מחזיק מזומן בסך ${money(cash)} מיליון ₪, ופקדונות עו"ש בבנקים המסחריים. סכום רזרבות הבנקים הוא ${money(reserves)} מיליון ₪. יחס הרזרבה על פקדונות העו"ש הוא ${pct(R)}, והבנקים מקיימים אותו תמיד. אין פקדונות מסוגים אחרים, והציבור לא ישנה את כמות המזומן שבידיו. הבנק המרכזי רוצה ${cut ? "לצמצם" : "להגדיל"} את כמות אמצעי התשלום ל־${money(m2)} מיליון ₪, והוא ישתמש רק באחד משני כלים: שינוי יחס הרזרבה, או ${cut ? "מכירת אג\"ח לציבור" : "קניית אג\"ח מהציבור"}. מה עליו לעשות?`,
+        explanation: `מצב המוצא: עו"ש = ${money(reserves)} × ${dec(r2(1 / R))} = ${money(dep)}, וכמות הכסף ${money(m1)}. היעד הוא "ל־${money(m2)}", ולכן העו"ש החדש = ${money(m2)} − ${money(cash)} = ${money(dep2)}. כלי ראשון, אג"ח: הרזרבות הנדרשות = ${money(dep2)} × ${pct(R)} = ${money(res2)}, ולכן ${cut ? "מוציאים" : "מוסיפים"} ${money(bonds)}. ${money(res2)} הוא מה שצריך להיות ברזרבות, לא גודל הפעולה. כלי שני, יחס הרזרבה: הרזרבות נשארות ${money(reserves)}, ולכן היחס = ${money(reserves)} ÷ ${money(dep2)} = ${pct(next)}.`,
+      },
+      singleChoices(r, right, wrong),
+    );
+  });
+}
+
+/** Fiscal policy moves the interest rate; what keeps it in place? (exercise question 21) */
+function rvHoldRate(rng: Rng): SessionQuestion {
+  const grow = rng() < 0.65;
+  const tools: [string, string][] = [
+    ["קניית אג\"ח מהציבור.", "מכירת אג\"ח לציבור."],
+    ["הקטנת יחס הרזרבה שהבנקים מחויבים לשמור כנגד פקדונות העו\"ש.", "הגדלת יחס הרזרבה שהבנקים מחויבים לשמור כנגד פקדונות העו\"ש."],
+    ["קניית מט\"ח מהציבור.", "מכירת מט\"ח לציבור."],
+    ["קניית מק\"ם מהציבור.", "מכירת מק\"ם לציבור."],
+  ];
+  const list = shuffleWith(tools, rng);
+  const right = list[0][grow ? 0 : 1];
+  const wrong: [string, SlipId][] = [
+    ...list.slice(1).map((t): [string, SlipId] => [t[grow ? 1 : 0], "cm-direction"]),
+    ["אין צורך בפעולה, משום שמדיניות פיסקלית אינה משפיעה על שער הריבית.", "cm-crowding"],
+    ["לא ניתן לענות על השאלה, משום שלא ידוע אם הריבית צפויה לעלות או לרדת.", "cm-crowding"],
+  ];
+  const act = grow
+    ? pick(["להגדיל את הצריכה הציבורית במימון אג\"ח לציבור", "להפחית את המסים במימון אג\"ח לציבור", "להגדיל את תשלומי ההעברה במימון אג\"ח לציבור"], rng)
+    : pick(["להקטין את הצריכה הציבורית", "להעלות את המסים", "להקטין את תשלומי ההעברה"], rng);
+  return cmQuestion(
+    {
+      id: "l7-hold-rate",
+      topic: "חזרה: שמירה על הריבית",
+      prompt: `משק סגור מצוי בשיווי משקל באבטלה, ושער הריבית נקבע באופן חופשי על פי הביקוש וההיצע בשוק הכסף. הממשלה מתכוונת ${act}. הבנק המרכזי מעוניין ששער הריבית לא ישתנה. איזו מהפעולות הבאות של הבנק המרכזי תתרום לכך?`,
+      explanation: grow
+        ? `המדיניות הפיסקלית מרחיבה: Y↑ → Ld↑ → r↑. כדי שהריבית לא תעלה צריך להגדיל גם את היצע הכסף (m↑), כלומר מדיניות מוניטרית מרחיבה: ${right} כשהריבית לא זזה גם ההשקעה לא יורדת, ולכן אין דחיקה.`
+        : `המדיניות הפיסקלית מצמצמת: Y↓ → Ld↓ → r↓. כדי שהריבית לא תרד צריך להקטין גם את היצע הכסף (m↓), כלומר מדיניות מוניטרית מצמצמת: ${right}`,
+      lessonId: L7,
+    },
+    singleChoices(rng, right, wrong),
+  );
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -4139,6 +4833,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
   [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse, sumOpenBalanced, sumBankOperation],
   [L5]: [cmFiscalUnemployment, cmFiscalFull, cmMonetaryUnemployment, cmMonetaryFull, cmContraction, cmTaxFinanced, cmPairs, cmGapRule, cmOnlyIf, cmModel, cmAlternatives, cmNumeric, cmConcepts, sumPolicies("unemployment"), sumPolicies("full")],
   [L6]: [bpComplete, bpDeals, bpRoman, bpNet, bpNetReserves, bpUnknown, bpMissing, bpRecorded, bpAffects, bpRegister, bpConcepts, cpUnknownState, cpCombined, cpCase, cpFinancing],
+  [L7]: [fxRate, fxCause, fxMeaning, fxIntervention, fxSterilize, fxConcepts, rvOpenValueAdded, rvGrossReports, rvSigns, rvIncomeItems, rvRedistribution, rvOpenModel, rvBalancedGap, rvPolicies, rvProposals, rvBankTarget, rvHoldRate],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {

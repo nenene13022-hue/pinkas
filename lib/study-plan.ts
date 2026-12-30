@@ -75,8 +75,8 @@ export const EXAM = { questions: 20, minutes: 150, passCorrect: 12 } as const;
 export type ExamSlot = { lessonId: string; id: string; seed: number };
 
 /**
- * Twenty booklet-style questions, spread evenly: with six lessons, each gives
- * three or four, and which ones give four is drawn anew for every exam.
+ * Twenty booklet-style questions, spread evenly: the lessons' counts
+ * differ by one at most, and which ones give the extra question is drawn anew for every exam.
  */
 export function buildExam(lessonIds: readonly string[], seen: Record<string, SeenInfo>, rng: Rng) {
   const base = Math.floor(EXAM.questions / Math.max(lessonIds.length, 1));
