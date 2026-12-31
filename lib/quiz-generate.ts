@@ -74,13 +74,13 @@ export const NONE = "כל התשובות האחרות שגויות";
 export const NONE_ALT = "אף תשובה אינה נכונה.";
 export const NONE_TEXTS = [NONE, NONE_ALT];
 
-/** How a figure reads inside a booklet statement: negatives in parentheses, as "(-100)". */
+/** How a figure reads inside a booklet statement: negatives in parentheses, as "(−100)". */
 export function stated(value: number) {
-  return value < 0 ? `(-${money(-value)})` : money(value);
+  return value < 0 ? `(${money(value)})` : money(value);
 }
 
 export function statedDec(value: number) {
-  return value < 0 ? `(-${dec(-value)})` : dec(value);
+  return value < 0 ? `(${dec(value)})` : dec(value);
 }
 
 /** The verb that joins a label to its figure, as in "ההשקעה הנקייה במשק היא 250". */
@@ -148,7 +148,8 @@ export function tradeText(surplus: number) {
 function trade(surplus: number, wrongs: W[]): Fact {
   const flipped = surplus > 0 ? `עודף היצוא ${money(surplus)}` : `עודף היבוא ${money(-surplus)}`;
   return words(tradeText(surplus), [
-    [flipped, "surplus-sign"],
+    // Balanced trade has no other side: "a surplus of 0" would be true as well.
+    ...(surplus === 0 ? [] : [[flipped, "surplus-sign"] as [string, SlipId]]),
     ...wrongs.filter(([item]) => item !== surplus && item !== 0).map(([item, slip]): [string, SlipId] => [tradeText(item), slip]),
   ]);
 }
@@ -719,7 +720,7 @@ function household(rng: Rng): SessionQuestion {
         lessonId: L2,
         topic: "הכנסה פנויה וצריכה",
         prompt: `להלן מספר נתונים כפי שנמסרו על ידי משפחת ${family(r)} עבור שנת ${year(r)}: ${[...income, ...spending].join(", ")}. על פי נתונים אלו בלבד, ${pick(["איזו מהטענות הבאות נכונה?", "איזה מההיגדים הבאים הוא הנכון ביותר?"], r)}`,
-        explanation: `YD = ${rentIn ? "שכר + הון + קצבאות + שכירות שהתקבלה" : "שכר + הון + קצבאות"} = ${money(yd)}${capital < 0 ? " (הפסד הון מורידים)" : ""}. C כולל רק שימוש סופי: מזון וביגוד, ריבית ששולמה${rentOut ? " ושכר דירה ששולם" : ""} = ${money(c)}. קרן המשכנתה, מניות${used ? " ומוצר משומש" : ""} לא נכנסים ל-C. SP = YD − C = ${money(sp)}.`,
+        explanation: `YD = ${rentIn ? "שכר + רווחי הון + קצבאות + שכירות שהתקבלה" : "שכר + רווחי הון + קצבאות"} = ${money(yd)}${capital < 0 ? " (הפסד הון מורידים)" : ""}. C כולל רק שימוש סופי: מזון וביגוד, ריבית ששולמה${rentOut ? " ושכר דירה ששולם" : ""} = ${money(c)}. קרן המשכנתה, מניות${used ? " ומוצר משומש" : ""} לא נכנסים ל-C. SP = YD − C = ${money(sp)}.`,
       },
       bookletChoices(r, facts),
     );
@@ -1072,7 +1073,7 @@ function numberChoices(rng: Rng, value: number, wrongs: W[], suffix = ""): Built
   }
   const options = [{ v: value, slip: null as SlipId | null }, ...pool.slice(0, 4).map((p) => ({ v: Number(p.text), slip: p.slip }))].sort((a, b) => a.v - b.v);
   return {
-    choices: options.map((o) => `${o.v < 0 ? `-${money(-o.v)}` : money(o.v)}${suffix}`),
+    choices: options.map((o) => `${money(o.v)}${suffix}`),
     answer: options.findIndex((o) => o.slip === null),
     slips: options.map((o) => o.slip),
   };
@@ -1724,7 +1725,8 @@ function kPolicy(rng: Rng): SessionQuestion {
         prompt: `${setup} שער הריבית קבוע. הממשלה מעוניינת לנקוט במדיניות פיסקלית כדי להביא את המשק לשיווי משקל בתעסוקה מלאה וללא עליית מחירים. איזו פעולה על הממשלה לבצע?`,
         explanation: `${fromFunctions ? `Y* = (${money(a)} + ${money(i0)} + ${money(g)}) ÷ ${dec(r2(1 - mpc))} = ${money(ys)}. ` : ""}פער תוצר = ${money(yf)} − ${money(ys)} = ${money(og)}. k = ${dec(k)}, ולכן הפער הדפלציוני ${money(gap)}. דרכים שסוגרות אותו: הגדלת G ב-${money(gap)}; הורדת מסים או תשלומי העברה של ${money(gap)} ÷ ${dec(mpc)} = ${money(transfers)}; או תקציב מאוזן בגודל פער התוצר, ${money(og)}.`,
       },
-      singleChoices(r, right, wrong),
+      // At MPC 0.5 the output gap equals the tax cut that closes it, so that "mistake" is another right answer.
+      singleChoices(r, right, wrong.filter(([text]) => !Object.values(options).some(([ok]) => ok === text))),
     );
   });
 }
@@ -1775,7 +1777,9 @@ function kFullEmployment(rng: Rng): SessionQuestion {
   const right = `רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(z)}.`;
   const wrong: [string, SlipId][] = [
     ["רמת התוצר הלאומי של שיווי משקל לא תשתנה מכיוון שהמשק כבר מצוי בתעסוקה מלאה.", "actual-output"],
-    [`רמת התוצר בפועל ${cut ? "תעלה" : "תרד"} ב־${money(x)}.`, "actual-output"],
+    // Out of full employment the actual output does fall with Y*, so at MPC 0.5 "falls by x" would be true.
+    ...(cut || z !== x ? [[`רמת התוצר בפועל ${cut ? "תעלה" : "תרד"} ב־${money(x)}.`, "actual-output"] as [string, SlipId]] : []),
+    [`רמת התוצר בפועל ${cut ? "תרד" : "תעלה"} ב־${money(x)}.`, "actual-output"],
     [`רמת התוצר הלאומי של שיווי משקל ${cut ? "תקטן" : "תגדל"} ב־${money(z)}.`, "keynes-tax-effect"],
     [`רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(x)}.`, "keynes-induced"],
     [`רמת התוצר הלאומי של שיווי משקל ${verb} ב־${money(r2(k * x))}.`, "keynes-tax-effect"],
@@ -1786,7 +1790,7 @@ function kFullEmployment(rng: Rng): SessionQuestion {
       lessonId: L3,
       topic: "תעסוקה מלאה ופערים",
       prompt: `הניחו משק סגור המצוי בשיווי משקל בתעסוקה מלאה. הנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}, וכל מרכיבי הביקוש המצרפי האחרים אינם תלויים בגובה התוצר הלאומי. מה צפוי שיקרה אם הממשלה ${cut ? "תקטין" : "תגדיל"} את גובה המסים הקבועים ב־${money(x)} מיליון ₪?`,
-      explanation: `k = 1 ÷ (1 − ${dec(mpc)}) = ${dec(k)}. השינוי הראשוני בביקוש: ${cut ? "+" : "−"}${dec(mpc)} × ${money(x)}, ולכן תוצר שיווי המשקל ${verb} ב-${money(z)}. ${cut ? "המשק כבר בתעסוקה מלאה, ולכן התוצר בפועל לא יעלה: נוצר פער אינפלציוני." : "המשק יוצא מתעסוקה מלאה לאבטלה."}`,
+      explanation: `k = 1 ÷ (1 − ${dec(mpc)}) = ${dec(k)}. השינוי הראשוני בביקוש: ${cut ? "+" : "−"}${dec(mpc)} × ${money(x)}, ולכן תוצר שיווי המשקל ${cut ? "יגדל" : "יקטן"} ב-${money(z)}. ${cut ? "המשק כבר בתעסוקה מלאה, ולכן התוצר בפועל לא יעלה: נוצר פער אינפלציוני." : "המשק יוצא מתעסוקה מלאה לאבטלה."}`,
     },
     singleChoices(rng, right, wrong),
   );
@@ -1914,7 +1918,7 @@ function pMultiplier(rng: Rng): SessionQuestion {
         lessonId: L4,
         topic: "הנטייה השולית להוציא",
         prompt: `במשק ${p.mpm ? "פתוח" : "סגור"} ${leakText(p)}. מהו המכפיל במשק זה?`,
-        explanation: `${mpeText(p)} ${p.t ? "המס היחסי מקטין את החלק של כל תוספת שהופך לצריכה. " : ""}${p.mpm ? "היבוא מדליף חלק מהביקוש החוצה. " : ""}שניהם מקטינים את המכפיל.`,
+        explanation: `${mpeText(p)} ${p.t ? "המס היחסי מקטין את החלק של כל תוספת שהופך לצריכה. " : ""}${p.mpm ? "היבוא מדליף חלק מהביקוש החוצה. " : ""}${p.t && p.mpm ? "שניהם מקטינים" : p.t ? "המס מקטין" : "היבוא מקטין"} את המכפיל.`,
       },
       numberChoices(r, p.k, ([
         [r2(1 / (1 - p.mpc - p.mpi)), p.t ? "prop-tax" : "open-mpm"],
@@ -2219,7 +2223,7 @@ function pImportFromK(rng: Rng): SessionQuestion {
         lessonId: L4,
         topic: "משק פתוח: היבוא",
         prompt: `משק פתוח, שבו עודף יבוא, מצוי בשיווי משקל באבטלה. ידוע כי המכפיל הקיינסיאני הוא ${dec(k)}. הצריכה הציבורית, המסים, היצוא והביקוש להשקעה אינם תלויים ברמת התוצר הלאומי, והנטייה השולית לצרוך מתוך ההכנסה הפנויה היא ${dec(mpc)}. הממשלה מגדילה את הצריכה הציבורית ב־${money(dg)}, וכל התוספת מקומית וממומנת באג"ח. מה יקרה לעודף היבוא?`,
-        explanation: `k = ${dec(k)}, ולכן MPE = 1 − 1/${dec(k)} = ${dec(r2(1 - 1 / k))}. כאן MPE = MPC − MPM, ולכן MPM = ${dec(mpc)} − ${dec(r2(1 - 1 / k))} = ${dec(mpm)}. ΔY = ${money(dg)} × ${dec(k)} = ${money(dy)}, וΔIM = ${dec(mpm)} × ${money(dy)} = ${money(dim)}. היצוא קבוע, ולכן עודף היבוא גדל ב-${money(dim)}.`,
+        explanation: `k = ${dec(k)}, ולכן MPE = 1 − 1/${dec(k)} = ${dec(r2(1 - 1 / k))}. כאן MPE = MPC − MPM, ולכן MPM = ${dec(mpc)} − ${dec(r2(1 - 1 / k))} = ${dec(mpm)}. ΔY = ${money(dg)} × ${dec(k)} = ${money(dy)}, ו-ΔIM = ${dec(mpm)} × ${money(dy)} = ${money(dim)}. היצוא קבוע, ולכן עודף היבוא גדל ב-${money(dim)}.`,
       },
       singleChoices(r, right, wrong.filter(([t]) => t !== right)),
     );
@@ -2312,7 +2316,7 @@ function bTwoInjections(rng: Rng): SessionQuestion {
         lessonId: L4,
         topic: "עירוי פנימי וחיצוני יחד",
         prompt: `בענף הבנקאות נתון יחס רזרבה של ${pct(R)}, והבנקים תמיד עומדים בדיוק ביחס הנדרש. ${order[0].text}, ובמקביל ${order[1].text}. בעקבות שני השינויים –`,
-        explanation: `מכפיל = ${dec(m)}. הפעולה החיצונית: Δרזרבות = ${money(outer.dRes)}, והמזומן לא זז. הפעולה הפנימית: Δרזרבות = ${money(inner.dRes)}, Δמזומן = ${money(dCash)}. סך Δרזרבות = ${money(dRes)}, ולכן Δעו"ש = ${money(dRes)} × ${dec(m)} = ${money(dDep)} וΔהלוואות = ${money(dLoans)}. Δכמות הכסף = ${money(dDep)} + ${par(dCash)} = ${money(dM)}. Δבסיס הכסף = ${money(dRes)} + ${par(dCash)} = ${money(dBase)}.`,
+        explanation: `מכפיל = ${dec(m)}. הפעולה החיצונית: Δרזרבות = ${money(outer.dRes)}, והמזומן לא זז. הפעולה הפנימית: Δרזרבות = ${money(inner.dRes)}, Δמזומן = ${money(dCash)}. סך Δרזרבות = ${money(dRes)}, ולכן Δעו"ש = ${money(dRes)} × ${dec(m)} = ${money(dDep)} ו-Δהלוואות = ${money(dLoans)}. Δכמות הכסף = ${money(dDep)} + ${par(dCash)} = ${money(dM)}. Δבסיס הכסף = ${money(dRes)} + ${par(dCash)} = ${money(dBase)}.`,
       },
       bookletChoices(r, facts),
     );
@@ -2395,7 +2399,7 @@ function bOffsetMixed(rng: Rng): SessionQuestion {
       [say(r2(-dM)), "bank-offset"],
       [say(r2(-e / m)), "bank-offset"],
       [say(r2(-e * m)), "bank-offset"],
-      [say(r2(-dRes)), "bank-internal"],
+      ...(dRes === 0 ? [] : [[say(r2(-dRes)), "bank-internal"] as [string, SlipId]]),
       ["לא לעשות דבר.", "bank-direction"],
     ];
     return question(
@@ -2483,7 +2487,7 @@ function bRatioAndCash(rng: Rng): SessionQuestion {
         prompt: showBalance
           ? `להלן נתונים מתוך המאזן המאוחד של מערכת הבנקים המסחריים: רזרבות ${money(reserves)}, הלוואות לציבור ${money(dep1 - reserves)}, פקדונות עו"ש ${money(dep1)}. הבנקים שומרים תמיד על יחס הרזרבה הנדרש. הציבור מחזיק בידיו מזומן בסך ${money(cash)}. עתה מחליט הציבור ${dc > 0 ? "להגדיל" : "להקטין"} את כמות המזומן שבידיו ב־${money(Math.abs(dc))}, ובמקביל הבנק המרכזי ${R2 > R1 ? "מעלה" : "מוריד"} את יחס הרזרבה הנדרש ל־${pct(R2)}. ${ask(r)}`
           : `במשק, מערכת בנקים המחזיקה פקדונות עו"ש בלבד, ויחס הרזרבה הוא ${pct(R1)}. רזרבות הבנקים מסתכמות ב־${money(reserves)}, והציבור מחזיק ${money(cash)} במזומן. עתה החליט הבנק המרכזי ${R2 > R1 ? "להעלות" : "להוריד"} את יחס הרזרבה ל־${pct(R2)}, ובמקביל החליט הציבור ${dc > 0 ? "להגדיל" : "להקטין"} את המזומן שבידיו ב־${money(Math.abs(dc))}. הבנקים מתאימים את עצמם מיד. ${ask(r)}`,
-        explanation: `${showBalance ? `יחס הרזרבה לפני = ${money(reserves)} ÷ ${money(dep1)} = ${pct(R1)}. ` : ""}לפני: עו"ש ${money(dep1)}, הלוואות ${money(dep1 - reserves)}, כמות הכסף ${money(dep1 + cash)}, בסיס הכסף ${money(reserves + cash)}. אחרי: מזומן ${money(cash + dc)}, רזרבות ${money(res2)}, עו"ש = ${money(res2)} ÷ ${pct(R2)} = ${money(dep2)}, הלוואות ${money(dep2 - res2)}. כמות הכסף ${money(dep2 + cash + dc)}, כלומר ${money(dM)}. Δעו"ש = ${money(dDep)}, Δהלוואות = ${money(dLoans)}. בסיס הכסף ${money(reserves + cash)}, ללא שינוי: הכסף רק עבר בין הרזרבות למזומן.`,
+        explanation: `${showBalance ? `יחס הרזרבה לפני = ${money(reserves)} ÷ ${money(dep1)} = ${pct(R1)}. ` : ""}לפני: עו"ש ${money(dep1)}, הלוואות ${money(dep1 - reserves)}, כמות הכסף ${money(dep1 + cash)}, בסיס הכסף ${money(reserves + cash)}. אחרי: מזומן ${money(cash + dc)}, רזרבות ${money(res2)}, עו"ש = ${money(res2)} ÷ ${pct(R2)} = ${money(dep2)}, הלוואות ${money(dep2 - res2)}. כמות הכסף ${money(dep2 + cash + dc)}${dM === 0 ? ", ללא שינוי" : `, כלומר ${dM > 0 ? "גדלה" : "קטנה"} ב-${money(Math.abs(dM))}`}. Δעו"ש = ${money(dDep)}, Δהלוואות = ${money(dLoans)}. בסיס הכסף ${money(reserves + cash)}, ללא שינוי: הכסף רק עבר בין הרזרבות למזומן.`,
       },
       bookletChoices(r, facts),
     );
@@ -4363,7 +4367,7 @@ function rvGrossReports(rng: Rng): SessionQuestion {
         lessonId: L7,
         topic: "חזרה: שלושת הדוחות מגולמי",
         prompt: `להלן נתונים שנמדדו במשק בשנת ${year(r)} (במיליארדי שקלים): ${dataLine([["תוצר לאומי גולמי", y + dep], ["צריכה פרטית", c], ["צריכה ציבורית", g], ["יצוא סחורות ושירותים", ex], ["יבוא סחורות ושירותים", im], ["פחת", dep], ["מס הכנסה", tax], ["תשלומי העברה", tr]])}. כל רווחי הפירמות חולקו. ${ask(r)}`,
-        explanation: `עובדים בנקי: Y = ${money(y + dep)} − ${money(dep)} = ${money(y)}. TN = ${money(tax)} − ${money(tr)} = ${money(tn)}. I = Y + IM − C − G − EX = ${money(inv)}, ובגולמי ${money(inv)} + ${money(dep)} = ${money(inv + dep)}. SG = TN − G = ${money(sg)} (${budgetText(sg)}). SP = Y − TN − C = ${money(sp)}. השקעה של המשק = חיסכון של המשק = SP + SB + SG = ${money(national)}, והיא שונה מההשקעה במשק (${money(inv)}) בגלל סחר החוץ.`,
+        explanation: `עובדים בנקי: Y = ${money(y + dep)} − ${money(dep)} = ${money(y)}. TN = ${money(tax)} − ${money(tr)} = ${money(tn)}. I = Y + IM − C − G − EX = ${money(inv)}. בגולמי: ${money(inv)} + ${money(dep)} = ${money(inv + dep)}. SG = TN − G = ${money(sg)} (${budgetText(sg)}). SP = Y − TN − C = ${money(sp)}. השקעה של המשק = חיסכון של המשק = SP + SB + SG = ${money(national)}, והיא שונה מההשקעה במשק (${money(inv)}) בגלל סחר החוץ.`,
         reports: threeReports({ y, c, g, inv, sp, sb: 0, sg, tn, surplus, im, ex }, [
           ["Y", `Y נקי = גולמי − פחת = ${money(y)}.`],
           ["TN", `TN = מסים − תשלומי העברה = ${money(tn)}.`],

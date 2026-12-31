@@ -98,6 +98,7 @@ export function StudyApp({ catalog }: { catalog: Catalog }) {
       const next = course.lessons[index + 1];
       return (
         <LessonScreen
+          key={lesson.id}
           courseId={course.id}
           courseTitle={course.title}
           lecturer={course.lecturer}

@@ -1,9 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Heebo } from "next/font/google";
-import { Suspense } from "react";
 import { DirectionProvider } from "@/components/ui/direction";
 import { AppShell } from "@/components/shell/app-shell";
-import { PageSkeleton } from "@/components/shell/page-skeleton";
 import { ProgressProvider } from "@/components/progress/progress-provider";
 import { RegisterServiceWorker } from "@/components/pwa/register-sw";
 import "./globals.css";
@@ -65,15 +63,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-dvh">
         <DirectionProvider direction="rtl">
           <ProgressProvider>
-            <Suspense
-              fallback={
-                <div className="mx-auto max-w-lg px-4 py-8">
-                  <PageSkeleton />
-                </div>
-              }
-            >
-              <AppShell>{children}</AppShell>
-            </Suspense>
+            <AppShell>{children}</AppShell>
             <RegisterServiceWorker />
           </ProgressProvider>
         </DirectionProvider>

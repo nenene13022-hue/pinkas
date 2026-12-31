@@ -3,7 +3,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { clearProgress, packBackup, restoreAll, unpackBackup } from "../lib/backup.ts";
 import { applyLessonQuiz, applyLooseAnswers, emptyProgress, parseProgress } from "../lib/progress-logic.ts";
-import { liveQuestionIds } from "../lib/quiz-generate.ts";
+import { generateOne, liveQuestionIds, stated, statedDec } from "../lib/quiz-generate.ts";
+import { buildPracticeSession, MIXED_QUESTIONS } from "../lib/quiz-practice.ts";
 import { seenWithoutStale } from "../lib/quiz-history.ts";
 import { mulberry32 } from "../lib/rng.ts";
 import { activityOn, buildExam, drawExam, examFingerprint } from "../lib/study-plan.ts";
@@ -88,4 +89,52 @@ test("lesson summaries keep every equation inside $...$", () => {
     assert.equal(loose, null, `${dir}: ${loose}`);
     assert.doesNotMatch(text, /Y\\?\*(?!\*)|\d[A-Z]/, dir);
   }
+});
+
+const amount = (text: string) => Number(/(?:ב־|בסך )([\d,]+)/.exec(text)![1].replaceAll(",", ""));
+
+test("closing a gap: only one choice closes it, also at MPC 0.5", () => {
+  for (let seed = 1; seed <= 1500; seed += 1) {
+    const q = generateOne("keynes", "l3-policy", mulberry32(seed))!;
+    const tax = Number(/תשלומי העברה של .*? = ([\d,]+);/.exec(q.explanation)![1].replaceAll(",", ""));
+    const og = Number(/גודל פער התוצר, ([\d,]+)/.exec(q.explanation)![1].replaceAll(",", ""));
+    const gap = Number(/הפער הדפלציוני ([\d,]+)/.exec(q.explanation)![1].replaceAll(",", ""));
+    const right = q.choices.filter((c) => {
+      if (c.startsWith("להקטין את הצריכה")) return false;
+      if (c.includes("ולגבות")) return amount(c) === og;
+      if (c.includes("מבלי לגבות")) return amount(c) === gap;
+      return amount(c) === tax;
+    });
+    assert.deepEqual(right, [q.choices[q.answer]], q.prompt);
+  }
+});
+
+test("a tax rise at full employment: actual output falling by the right amount is never a wrong choice", () => {
+  for (let seed = 1; seed <= 1500; seed += 1) {
+    const q = generateOne("keynes", "l3-full-employment", mulberry32(seed))!;
+    if (!q.prompt.includes("הממשלה תגדיל")) continue;
+    const z = amount(q.choices[q.answer]);
+    assert.ok(!q.choices.some((c) => c.includes("בפועל תרד") && amount(c) === z), q.prompt);
+  }
+});
+
+test("balanced trade never offers a surplus of 0", () => {
+  for (let seed = 1; seed <= 3000; seed += 1) {
+    const q = generateOne("open-banks", "l4-open-equilibrium", mulberry32(seed))!;
+    assert.ok(!q.choices.some((c) => /עודף הי(בוא|צוא) 0/.test(c)), q.choices.join(" | "));
+  }
+});
+
+test("the mixed quiz has the number of questions it promises, from every lesson", () => {
+  const lessonIds = ["national-accounts", "consumption", "keynes", "open-banks", "combined-model", "balance-of-payments", "fx-and-review"];
+  for (let seed = 1; seed <= 10; seed += 1) {
+    const set = buildPracticeSession({ lessonIds, seen: {}, rng: mulberry32(seed), total: MIXED_QUESTIONS });
+    assert.equal(set.length, MIXED_QUESTIONS);
+    assert.equal(new Set(set.map((q) => q.lessonId)).size, lessonIds.length);
+  }
+});
+
+test("negative figures use a real minus sign, not a hyphen", () => {
+  assert.equal(stated(-50), "(−50)");
+  assert.equal(statedDec(-0.5), "(−0.5)");
 });

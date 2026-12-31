@@ -4,6 +4,7 @@ import { AppLink } from "@/lib/hash-router";
 import { ChevronRight } from "lucide-react";
 import { useProgress } from "@/components/progress/progress-provider";
 import { QuizRunner } from "@/components/study/quiz-runner";
+import { MIXED_QUESTIONS } from "@/lib/quiz-practice";
 import { groupByLesson, lessonKey } from "@/lib/progress-logic";
 
 export function MixedQuiz({
@@ -29,12 +30,12 @@ export function MixedQuiz({
         </AppLink>
         <h1 className="mt-3 text-3xl font-bold tracking-tight">מבחן מעורב</h1>
         <p className="mt-2 text-muted-foreground">
-          12 שאלות מכל השיעורים, בסגנון החוברת ועם מספרים חדשים בכל פעם. הציון נשמר בנפרד.
+          {MIXED_QUESTIONS} שאלות מכל השיעורים, בסגנון החוברת ועם מספרים חדשים בכל פעם. הציון נשמר בנפרד.
         </p>
       </header>
       <QuizRunner
         quizId={`${courseId}/mixed`}
-        practice={{ lessonIds: lessons.map((lesson) => lesson.id), perLesson: Math.ceil(12 / Math.max(lessons.length, 1)) }}
+        practice={{ lessonIds: lessons.map((lesson) => lesson.id), total: MIXED_QUESTIONS }}
         onComplete={(results) => {
           const correct = results.filter((result) => result.correct).length;
           recordMixed(

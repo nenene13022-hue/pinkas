@@ -44,7 +44,8 @@ export function MixedText({ text, block = false }: { text: string; block?: boole
   const match = block ? formulaRun.exec(text) : null;
   if (match && match.index !== undefined && match[0].trim().length > 12) {
     const before = text.slice(0, match.index).trim();
-    const equation = match[0].trim().replace(/[.,;:]+$/, "");
+    // A full stop stays: it separates the equation from the sentence below it.
+    const equation = match[0].trim().replace(/[,;:]+$/, "");
     const after = text
       .slice(match.index + match[0].length)
       .replace(/^[.\s]+/, "")
@@ -66,21 +67,15 @@ export function MixedText({ text, block = false }: { text: string; block?: boole
 }
 
 /**
- * A worked solution, one sentence per line. An equation reads left to right,
- * and a Hebrew sentence right to left with its equations kept in order.
+ * A worked solution, one sentence per line, right to left, with every equation
+ * kept in order. A step number ("1.") stays on the line of its step.
  */
 export function Explanation({ text, className }: { text: string; className?: string }) {
-  const lines = text.split(/(?<=\.)\s+(?=\S)/).filter(Boolean);
+  const lines = text.split(/(?<=\.)(?<!(?:^|\.\s)\d\.)\s+(?=\S)/).filter(Boolean);
   return (
     <div className={cn("space-y-1", className)}>
       {lines.map((line, index) => (
-        /[\u0590-\u05FF]/.test(line) ? (
-          <p key={index}>{isolateMath(line)}</p>
-        ) : (
-          <p key={index} dir="ltr" className="text-right">
-            {line}
-          </p>
-        )
+        <p key={index}>{isolateMath(line)}</p>
       ))}
     </div>
   );
@@ -138,7 +133,9 @@ function subscribeToNothing() {
 
 export type PracticeDraw = {
   lessonIds: string[];
-  perLesson: number;
+  perLesson?: number;
+  /** A total for the whole set, shared between the lessons, instead of perLesson. */
+  total?: number;
 };
 
 function readSeen(): SeenState {
@@ -213,6 +210,7 @@ function QuizAttempt({
         seen: readSeen().items,
         rng,
         perLesson: practice.perLesson,
+        total: practice.total,
       });
     }
     return shuffleWith(questions ?? [], rng).map((question) => shuffleChoices(question, rng));
@@ -315,7 +313,7 @@ function QuizAttempt({
                 return (
                   <li key={miss.id} className="rounded-2xl bg-muted/70 p-3 text-sm">
                     <p className="font-medium">{item.prompt}</p>
-                    <p className="mt-1 text-success">התשובה: {item.choices[item.answer]}</p>
+                    <p className="mt-1 text-success">התשובה: {isolateMath(item.choices[item.answer])}</p>
                   </li>
                 );
               })}
@@ -379,7 +377,7 @@ function QuizAttempt({
                   {!(locked && (isCorrect || isSelected)) ? letters[choiceIndex] : null}
                 </span>
                 <span dir={formula ? "ltr" : undefined} className={cn("text-base", formula && "text-left")}>
-                  {choice}
+                  {isolateMath(choice)}
                 </span>
               </button>
             );
