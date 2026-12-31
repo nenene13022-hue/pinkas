@@ -35,7 +35,7 @@ function each(id: string, judge: (prompt: string) => (choice: string) => boolean
 function figures(choice: string, table: Record<string, number>) {
   const out: boolean[] = [];
   for (const [label, value] of Object.entries(table)) {
-    const m = choice.match(new RegExp(`${label} (?:הוא |היא )?(\\(-[\\d,.]*\\d\\)|[\\d,]*\\d(?:\\.\\d+)?)`));
+    const m = choice.match(new RegExp(`${label} (?:הוא |היא )?(\\([−-][\\d,.]*\\d\\)|[\\d,]*\\d(?:\\.\\d+)?)`));
     if (m) out.push(near(num(m[1]), value));
   }
   return out;

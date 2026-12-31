@@ -1,5 +1,6 @@
 "use client";
 
+import { MIXED_QUESTIONS } from "@/lib/quiz-practice";
 import { AppLink } from "@/lib/hash-router";
 import { ChevronLeft, Shuffle, Timer } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -63,7 +64,7 @@ export function CourseScreen({
         <span className="min-w-0 flex-1">
           <span className="block text-lg font-bold">מבחן מעורב</span>
           <span className="mt-0.5 block text-sm text-muted-foreground">
-            12 שאלות מכל השיעורים, עם הסבר אחרי כל תשובה.
+            {MIXED_QUESTIONS} שאלות מכל השיעורים, עם הסבר אחרי כל תשובה.
             {mixed ? ` השיא: ${mixed.bestScore}%.` : ""}
           </span>
         </span>

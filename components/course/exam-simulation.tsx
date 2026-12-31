@@ -415,7 +415,7 @@ function ExamBody({ courseId, lessonIds }: { courseId: string; lessonIds: string
                   {letters[choiceIndex]}
                 </span>
                 <span dir={formula ? "ltr" : undefined} className={cn("text-base", formula && "text-left")}>
-                  {choice}
+                  {isolateMath(choice)}
                 </span>
               </button>
             );
@@ -509,13 +509,13 @@ function ExamResults({ exam, onRestart, onClose }: { exam: ExamState; onRestart:
               </p>
               {!ok ? (
                 <p className="mt-2 text-sm text-destructive">
-                  התשובה שלך: {chosen === null ? "לא נענתה" : question.choices[chosen]}
+                  התשובה שלך: {chosen === null ? "לא נענתה" : isolateMath(question.choices[chosen])}
                 </p>
               ) : null}
               {!ok && chosen !== null && slipText(slipFor(question, chosen)) ? (
                 <p className="mt-1 text-sm">{isolateMath(slipText(slipFor(question, chosen)) ?? "")}</p>
               ) : null}
-              <p className="mt-1 text-sm text-success">התשובה הנכונה: {question.choices[question.answer]}</p>
+              <p className="mt-1 text-sm text-success">התשובה הנכונה: {isolateMath(question.choices[question.answer])}</p>
               <Explanation text={question.explanation} className="mt-2 text-sm leading-relaxed" />
               {question.reports ? (
                 <div className="mt-2">

@@ -1,7 +1,6 @@
 "use client";
 
 import { AppLink, useHashPath } from "@/lib/hash-router";
-import { Suspense } from "react";
 import { ChartColumn, CircleAlert, House } from "lucide-react";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { useProgress } from "@/components/progress/progress-provider";
@@ -87,6 +86,10 @@ function ActiveNav({ variant }: { variant: "side" | "bottom" }) {
   );
 }
 
+/*
+ * No Suspense around parts that read the saved progress: a boundary hydrates after the
+ * provider has already switched to the saved data, and React reports a mismatch.
+ */
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh">
@@ -101,9 +104,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <p className="text-xs font-semibold text-primary">מסלול סוכן ביטוח רב-תחומי</p>
           <p className="text-2xl font-bold tracking-tight">פנקס</p>
         </AppLink>
-        <Suspense fallback={<nav className="mt-8 h-36" aria-hidden />}>
-          <ActiveNav variant="side" />
-        </Suspense>
+        <ActiveNav variant="side" />
         <div className="mt-auto flex items-center justify-between px-2">
           <p className="text-xs text-muted-foreground">נשמר במכשיר</p>
           <ThemeToggle />
@@ -120,9 +121,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <main id="content" className="mx-auto w-full max-w-lg px-4 pb-32 pt-5 md:max-w-3xl md:px-8 md:pb-16 md:pt-8">
           {children}
         </main>
-        <Suspense fallback={null}>
-          <ActiveNav variant="bottom" />
-        </Suspense>
+        <ActiveNav variant="bottom" />
       </div>
     </div>
   );
