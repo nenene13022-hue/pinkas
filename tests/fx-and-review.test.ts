@@ -243,3 +243,54 @@ test("l7-signs: the engine agrees with the answers given in class and in the exe
   // Contradictory facts are reported as such.
   assert.equal(rvForced([(w) => w.i > 0, (w) => w.i < 0], claim("עודף יצוא")), null);
 });
+
+each("l7-two-sectors", (p) => {
+  const [a, b] = [p.slice(0, p.lastIndexOf("הסתכמו")), p.slice(p.lastIndexOf("הסתכמו"))];
+  const [salesA, toB] = [get(a, "הסתכמו מכירות [^\\d]*ב־"), get(a, "בערך של ")];
+  const [salesB, g] = [get(b, "הסתכמו ב־"), get(b, "בערך של ")];
+  const stock = get(b, "במלאי [^\\d]*בערך של ");
+  const c = salesA - toB + (salesB - g);
+  const y = c + g + stock; // by final uses, not by value added
+  return (choice) => figures(choice, { "התוצר הלאומי הנקי של המשק": y, "סך הצריכה הפרטית והצריכה הציבורית": c + g, "סך ההשקעה הנקייה במשק": stock, "החיסכון של המשק": y - c - g });
+});
+
+each("l7-two-taxes", (p) => {
+  const t = get(p, "בשיעור של ", "%") / 100;
+  const mpc = 1 - get(p, "לחסוך היא ");
+  const mpi = get(p, "להשקיע היא ");
+  const x = get(p, "הוצאותיה ב־");
+  const dy = rounds(x - mpc * x, mpc * (1 - t), mpi, 0);
+  const deficit = x - (x + t * dy);
+  return (c) => {
+    if (c.startsWith("לא יהיה")) return [near(deficit, 0)];
+    const m = c.match(new RegExp(`(יגדל|יקטן) ב־${N}`))!;
+    return [near((m[1] === "יגדל" ? 1 : -1) * num(m[2]), c.startsWith("הגירעון") ? deficit : dy)];
+  };
+});
+
+each("l7-counter", (p) => {
+  const R = get(p, "עו\"ש הוא ");
+  const x = p.includes("למשוך") ? -get(p, "למשוך ") : get(p, "להפקיד ");
+  const moved = x / R - x;
+  return (c) => [near(moved + ((c.startsWith("לקנות") ? 1 : -1) * get(c, "בסך ")) / R, 0)];
+});
+
+test("the class booklet's own numbers give the class answers", () => {
+  // Question 9: 200 of spending and fixed tax, t = 0.2, MPS = 0.2, MPI = 0.2: output +250, the deficit falls by 50.
+  const dy = rounds(200 - 0.8 * 200, 0.8 * 0.8, 0.2, 0);
+  assert.ok(near(dy, 250) && near(0.2 * dy, 50));
+});
+
+test("l7-spending-state and l7-money-state: five different claims, and the true one fits the results table", () => {
+  const right = /^(במידה ובמצב המוצא היה המשק בשיווי משקל בתעסוקה מלאה, תתרחש עלייה|במידה ובמצב המוצא היה המשק בשיווי משקל באבטלה, הצריכה הפרטית תגדל|בין אם|גם אם)|ירידה בשער הריבית רק אם המשק היה באבטלה|עליית מחירים רק אם המשק היה בתעסוקה מלאה|בכל מצב מוצא\.$/;
+  for (const id of ["l7-spending-state", "l7-money-state"]) {
+    for (let seed = 1; seed <= SEEDS; seed += 1) {
+      const q = generateOne("fx-and-review", id, mulberry32(seed))!;
+      assert.equal(new Set(q.choices).size, 5);
+      const none = NONE_TEXTS.includes(q.choices[q.answer]);
+      q.choices.forEach((c, i) => {
+        if (!NONE_TEXTS.includes(c)) assert.equal(right.test(c), !none && i === q.answer, c);
+      });
+    }
+  }
+});

@@ -4785,6 +4785,203 @@ function rvHoldRate(rng: Rng): SessionQuestion {
   );
 }
 
+/** Two sectors in a closed economy, the state buys but pays no wages (class booklet question 1). */
+function rvTwoSectors(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const s = pick(
+      [
+        { a: "ענף החקלאות", crop: "זיתים", b: "ענף התעשייה", made: "שמן זית" },
+        { a: "ענף החקלאות", crop: "חיטה", b: "ענף המאפיות", made: "לחם" },
+        { a: "ענף הרפתות", crop: "חלב", b: "ענף המחלבות", made: "גבינות" },
+        { a: "ענף היערנות", crop: "עצים", b: "ענף הנגרות", made: "רהיטים" },
+      ],
+      r,
+    );
+    const salesA = pick(steps(1200, 4000, 100), r);
+    const toB = pick(steps(300, 1500, 100), r);
+    const salesB = pick(steps(800, 3500, 100), r);
+    const g = pick(steps(100, 900, 50), r);
+    const stock = pick(steps(50, 400, 50), r);
+    if (toB >= salesA || g >= salesB || g === stock || salesB + stock <= toB) return null;
+    const vaB = salesB + stock - toB;
+    const y = salesA + vaB;
+    const c = salesA + salesB - toB - g;
+    const facts = [
+      fact("התוצר הלאומי הנקי של המשק", y, [[y - stock, "forgot-inventory"], [y + toB, "forgot-purchases"], [y + g, "calc"]], money, true),
+      fact("סך הצריכה הפרטית והצריכה הציבורית", c + g, [[c, "calc"], [c + g + stock, "inventory-all"], [salesA + salesB, "forgot-purchases"]], money, true),
+      fact("סך ההשקעה הנקייה במשק", stock, [[stock + toB, "purchases-as-i"], [stock + g, "purchases-as-i"]], money, true),
+      // A closed economy: national saving is net investment.
+      fact("החיסכון של המשק", stock, [[c, "calc"], [stock + g, "calc"], [y - c, "calc"]], money, true),
+    ];
+    const right = pick(facts, r);
+    const wrong = facts.flatMap((f) => f.wrong.map((w): [string, SlipId] => [`${w.text} זוז.`, w.slip]));
+    return question(
+      {
+        id: "l7-two-sectors",
+        lessonId: L7,
+        topic: "חזרה: שני ענפים במשק סגור",
+        prompt: `במשק סגור קיימים שני ענפים: ${s.a}, המוכר ${s.crop} בלבד, ו${s.b}, המייצר ${s.made} מ${s.crop}. כמו כן קיימת במשק ממשלה. בשנה האחרונה הסתכמו מכירות ${s.a} ב־${money(salesA)} זוז, מתוכם ${s.crop} בערך של ${money(toB)} זוז נמכרו ל${s.b}, והיתר לצרכנים פרטיים. מכירות ${s.b} הסתכמו ב־${money(salesB)} זוז, מתוכם ${s.made} בערך של ${money(g)} זוז לממשלה, והיתר לצרכנים פרטיים. בסוף השנה נשאר במלאי ${s.made} בערך של ${money(stock)} זוז, ובראשית השנה לא היה כל מלאי. לא קיים מלאי של ${s.crop}, והממשלה לא שילמה שכר. הניחו כי במשק לא היה פחת בשנה זו. איזה מנתוני החשבונאות הלאומית הבאים של המשק בשנה זו נכון?`,
+        explanation: `ערך מוסף = מכירות + גידול במלאי − רכישות. ${s.a}: ${money(salesA)}. ${s.b}: ${money(salesB)} + ${money(stock)} − ${money(toB)} = ${money(vaB)}. לממשלה אין ערך מוסף, כי הוא נקבע רק לפי שכר עובדי המדינה. Y = ${money(salesA)} + ${money(vaB)} = ${money(y)}. I = סך הגידול במלאי = ${money(stock)}. G = שכר + רכישות = 0 + ${money(g)} = ${money(g)}. C = סך המכירות פחות סך הרכישות = ${money(salesA + salesB)} − ${money(toB + g)} = ${money(c)}, ולכן C + G = ${money(c + g)}. בדיקה: C + G + I = ${money(c + g)} + ${money(stock)} = ${money(y)} = Y. במשק סגור החיסכון של המשק שווה להשקעה הנקייה: ${money(stock)}.`,
+      },
+      singleChoices(r, `${right.right} זוז.`, shuffleWith(wrong, r)),
+    );
+  });
+}
+
+/** Equal rises in spending and in a fixed tax, on top of a proportional tax (class booklet question 9). */
+function rvTwoTaxes(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const mps = pick([0.1, 0.2, 0.25, 0.4, 0.5], r);
+    const t = pick([0.1, 0.2, 0.25, 0.3, 0.4], r);
+    const mpi = pick([0.1, 0.15, 0.2, 0.25, 0.3], r);
+    const x = pick(steps(100, 900, 50), r);
+    const mpc = r2(1 - mps);
+    const back = Number((mpc * (1 - t)).toFixed(4));
+    const mpe = Number((back + mpi).toFixed(4));
+    if (mpe > 0.92 || r2(back) !== back || r2(mpe) !== mpe) return null;
+    const k = Number((1 / (1 - mpe)).toFixed(6));
+    if (r2(k) !== k) return null;
+    const first = r2(x - mpc * x);
+    const dy = r2(first * k);
+    const more = r2(t * dy);
+    const di = r2(mpi * dy);
+    const dc = r2(back * dy - mpc * x);
+    if (![first, dy, more, di, dc].every(tenths) || dy === x) return null;
+    const up = (v: number) => `התוצר הלאומי יגדל ב־${money(v)}.`;
+    const cut = `הגירעון בתקציב הממשלה יקטן ב־${money(more)}.`;
+    const wrong: [string, SlipId][] = [
+      [`הגירעון בתקציב הממשלה יגדל ב־${money(more)}.`, "budget-sign"],
+      ["לא יהיה שינוי בגירעון בתקציב הממשלה.", "prop-tax"],
+      ...alts<SlipId>([[r2(x * k), "keynes-balanced"], [slipDiv(first, back), "keynes-mpi"], [slipDiv(first, mpc + mpi), "prop-tax"]])
+        .filter(([v]) => v !== dy && tenths(v))
+        .map(([v, slip]): [string, SlipId] => [up(v), slip]),
+      [`התוצר הלאומי יקטן ב־${money(dy)}.`, "calc"],
+      ...(x === more ? [] : [[`הגירעון בתקציב הממשלה יקטן ב־${money(x)}.`, "prop-tax"] as [string, SlipId]]),
+    ];
+    return question(
+      {
+        id: "l7-two-taxes",
+        lessonId: L7,
+        topic: "חזרה: מס יחסי ומס קבוע יחד",
+        prompt: `במשק סגור המצוי באבטלה, ובו גירעון בתקציב הממשלה, הממשלה גובה מס יחסי בשיעור של ${pct(t)} מההכנסה הלאומית. כמו כן, במשק זה הנטייה השולית לחסוך היא ${dec(mps)} מתוך ההכנסה הפנויה, והנטייה השולית להשקיע היא ${dec(mpi)} מתוך התוצר הלאומי. הממשלה מחליטה להגדיל את הוצאותיה ב־${money(x)}, ובמקביל לגבות מס קבוע בסכום זהה. איזו מהטענות הבאות נכונה? (יש להניח כי שער הריבית במשק קבוע)`,
+        explanation: `נתונה הנטייה השולית לחסוך, ולכן MPC = 1 − ${dec(mps)} = ${dec(mpc)}. MPE = ${dec(mpc)} × (1 − ${dec(t)}) + ${dec(mpi)} = ${dec(mpe)}, ולכן k = 1 ÷ (1 − ${dec(mpe)}) = ${dec(k)}. המס הקבוע מוריד את C ב-${dec(mpc)} × ${money(x)} = ${money(r2(mpc * x))}, ולכן ΔAD = ${money(x)} − ${money(r2(mpc * x))} = ${money(first)}, ו-ΔY = ${money(first)} × ${dec(k)} = ${money(dy)}. בתקציב המס גדל פעמיים: ${money(x)} מהמס הקבוע, ועוד ${dec(t)} × ${money(dy)} = ${money(more)} מהמס היחסי. ההוצאות גדלו רק ב-${money(x)}, ולכן ΔBD = −${money(more)}: הגירעון קטן ב-${money(more)}. זה שינוי, ולא עודף בסכום הזה.`,
+      },
+      singleChoices(r, r() < 0.65 ? cut : up(dy), wrong),
+    );
+  });
+}
+
+/** The public moves cash and the central bank answers (class booklet question 11). */
+function rvCounter(rng: Rng): SessionQuestion {
+  return attempt(rng, (r) => {
+    const R = pick([0.1, 0.2, 0.25, 0.4, 0.5], r);
+    const m = r2(1 / R);
+    const x = pick(steps(10, 200, 10), r);
+    const out = r() < 0.7;
+    const dM = r2(x * (m - 1));
+    const need = r2(dM / m);
+    if (!tenths(need) || !tenths(dM)) return null;
+    const buy = (v: number) => `לקנות מהציבור אג"ח ממשלתיות בסך ${money(v)} מיליון ₪.`;
+    const sell = (v: number) => `למכור לציבור אג"ח ממשלתיות בסך ${money(v)} מיליון ₪.`;
+    const [good, bad] = out ? [buy, sell] : [sell, buy];
+    return question(
+      {
+        id: "l7-counter",
+        lessonId: L7,
+        topic: "חזרה: הציבור פועל והבנק המרכזי מנטרל",
+        prompt: `יחס הרזרבה הנדרש על פקדונות עו"ש הוא ${dec(R)}. אלו הם הפקדונות היחידים במערכת. בנוסף נתון כי הבנקים שומרים על יחס הרזרבה. הציבור מעוניין ${out ? `למשוך ${money(x)} מיליון ₪ במזומן מחשבונות העו"ש` : `להפקיד ${money(x)} מיליון ₪ במזומן בחשבונות העו"ש`}, והבנק המרכזי מעוניין שלא תהיה השפעה על כמות הכסף. איזו מהפעולות הבאות הוא צריך לעשות?`,
+        explanation: `שלב ראשון, הציבור: זה עירוי פנימי ${out ? "שלילי" : "חיובי"}. הרזרבות ${out ? "קטנות" : "גדלות"} ב-${money(x)}, ולכן העו"ש ${out ? "קטן" : "גדל"} ב-${money(x)} × ${dec(m)} = ${money(r2(x * m))}. המזומן בידי הציבור ${out ? "גדל" : "קטן"} ב-${money(x)}, ולכן כמות הכסף ${out ? "קטנה" : "גדלה"} ב-${money(r2(x * m))} − ${money(x)} = ${money(dM)}. שלב שני, הבנק המרכזי: צריך ${out ? "להחזיר" : "להוציא"} ${money(dM)} דרך המכפיל, ולכן הפעולה היא ${money(dM)} ÷ ${dec(m)} = ${money(need)}. ${out ? "קניית אג\"ח מזרימה כסף למשק." : "מכירת אג\"ח מוציאה כסף מהמשק."}`,
+      },
+      singleChoices(r, good(need), [
+        [bad(need), "bank-direction"],
+        [good(dM), "bank-ratio"],
+        [bad(dM), "bank-direction"],
+        [good(x), "bank-internal"],
+        [bad(x), "bank-internal"],
+      ]),
+    );
+  });
+}
+
+/** More or less spending when the starting state is not given (class booklet question 12). */
+function rvSpendingState(rng: Rng): SessionQuestion {
+  const up = rng() < 0.7;
+  const [office, staff] = pick(
+    [
+      ["משרד הבריאות", "אחיות ורופאים"],
+      ["משרד הרווחה", "עובדים סוציאליים"],
+      ["המשרד לביטחון לאומי", "שוטרים וכבאים"],
+      ["משרד התחבורה", "מהנדסים ופקחים"],
+    ],
+    rng,
+  );
+  const trues: [string, SlipId][] = up
+    ? [
+        ["במידה ובמצב המוצא היה המשק בשיווי משקל בתעסוקה מלאה, תתרחש עלייה בשער הריבית, אשר תביא לירידה בהשקעות במשק בגובה העלייה בהוצאות הממשלה.", "cm-crowding"],
+        ["במידה ובמצב המוצא היה המשק בשיווי משקל באבטלה, הצריכה הפרטית תגדל, וההשקעות במשק יקטנו בפחות מגובה העלייה בהוצאות הממשלה.", "cm-crowding"],
+      ]
+    : [
+        ["בין אם במצב המוצא היה המשק באבטלה ובין אם היה בתעסוקה מלאה, יחולו ירידה בתוצר הלאומי וירידה בשער הריבית.", "cm-state"],
+        ["גם אם במצב המוצא היה המשק בתעסוקה מלאה, הצריכה הפרטית תקטן וההשקעות במשק יגדלו.", "cm-state"],
+      ];
+  const falses: [string, SlipId][] = up
+    ? [
+        ["במידה ובמצב המוצא היה המשק בשיווי משקל בתעסוקה מלאה, לא יחול שום שינוי בהרכב הביקושים במשק.", "cm-crowding"],
+        ["במידה ובמצב המוצא היה המשק בשיווי משקל באבטלה, העלייה בצריכה הציבורית תבוא על חשבון ירידה בצריכה הפרטית.", "cm-c-rate"],
+        ["רק אם במצב המוצא היה המשק באבטלה, תתרחש עלייה בשער הריבית שתביא לירידה בהשקעות במשק.", "cm-only-if"],
+        ["במידה ובמצב המוצא היה המשק באבטלה, והעלייה בהוצאות הממשלה שווה לפער הדפלציוני, המשק יגיע לתעסוקה מלאה.", "cm-crowding"],
+        ["בכל מקרה תגדל כמות הכסף, משום שהממשלה מוכרת אג\"ח לציבור.", "cm-money"],
+      ]
+    : [
+        ["במידה ובמצב המוצא היה המשק בתעסוקה מלאה, רמת המחירים תרד והתוצר הלאומי לא ישתנה.", "cm-prices"],
+        ["רק אם במצב המוצא היה המשק באבטלה, תתרחש ירידה בשער הריבית.", "cm-only-if"],
+        ["בכל מקרה שער הריבית יעלה וההשקעות במשק יקטנו.", "cm-direction"],
+        ["ההשקעות במשק יגדלו בדיוק בגובה הירידה בהוצאות הממשלה, ולכן התוצר הלאומי לא ישתנה.", "cm-crowding"],
+        ["לא ניתן לקבוע מה יקרה לתוצר הלאומי בלי לדעת מה היה מצב המוצא.", "cm-state"],
+      ];
+  return cmQuestion(
+    {
+      id: "l7-spending-state",
+      topic: "חזרה: הוצאות הממשלה, מצב מוצא לא ידוע",
+      prompt: `במשק סגור ההשקעה תלויה בשער הריבית ואינה תלויה בתוצר, והצריכה הפרטית תלויה בהכנסה הפנויה בלבד. הביקוש לכסף תלוי ברמת התוצר הלאומי. הממשלה החליטה ${up ? `להגדיל את תקציב ${office} ולהעסיק ${staff} חדשים. תוספת ההוצאות תמומן באמצעות מכירת אג"ח לציבור` : `לקצץ בתקציב ${office} ולהעסיק פחות ${staff}, בלי לשנות את המסים`}. מה צפוי שיקרה במשק?`,
+      explanation: up
+        ? "מצב המוצא לא נתון, ולכן בודקים את שניהם. באבטלה: G↑ → AD↑ → Y*↑ → Ld↑ → r↑ → I↓. התוצר והצריכה הפרטית עולים, וההשקעה יורדת בפחות מ-ΔG. לכן גם הוצאה בגובה הפער הדפלציוני לא מספיקה לתעסוקה מלאה. בתעסוקה מלאה: נוצר פער אינפלציוני, P↑ → m/P↓ → r↑ → I↓ בדיוק בגובה ΔG. התוצר והצריכה הפרטית לא משתנים, אבל הרכב הביקושים כן. הממשלה לא משנה את כמות הכסף."
+        : "מדיניות מצמצמת פועלת אותו דבר בשני מצבי המוצא, כי התוצר תמיד יכול לרדת: G↓ → AD↓ → Y*↓ → Ld↓ → r↓ → I↑. העלייה בהשקעה מקזזת רק חלק מהירידה. הצריכה הפרטית קטנה עם התוצר, והמחירים במודל לא יורדים.",
+      lessonId: L7,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
+/** Each choice is another act of the central bank, and the starting state is not given (class booklet question 13). */
+function rvMoneyState(rng: Rng): SessionQuestion {
+  const more = pick(["יבצע עירוי חיצוני חיובי המגדיל את בסיס הכסף", "יקנה אג\"ח מהציבור", "יקנה מט\"ח מהציבור", "יוריד את יחס הרזרבה"], rng);
+  const less = pick(["יבצע עירוי חיצוני שלילי המקטין את בסיס הכסף", "ימכור אג\"ח לציבור", "ימכור מט\"ח לציבור", "יעלה את יחס הרזרבה"], rng);
+  const trues: [string, SlipId][] = [
+    [`אם הבנק המרכזי ${more}, תחול ירידה בשער הריבית רק אם המשק היה באבטלה.`, "cm-only-if"],
+    [`אם הבנק המרכזי ${more}, תחול עליית מחירים רק אם המשק היה בתעסוקה מלאה.`, "cm-only-if"],
+    [`אם הבנק המרכזי ${less}, יחולו עלייה בשער הריבית וירידה בתוצר הלאומי בכל מצב מוצא.`, "cm-state"],
+  ];
+  const falses: [string, SlipId][] = [
+    [`אם הבנק המרכזי ${less}, התוצר הלאומי יעלה.`, "cm-direction"],
+    [`אם הבנק המרכזי ${less}, תחול עלייה בשער הריבית רק אם המשק היה באבטלה.`, "cm-only-if"],
+    [`אם הבנק המרכזי ${more}, בהכרח תחול ירידה בשער הריבית.`, "cm-state"],
+    ["אם הצריכה הפרטית תלויה בהכנסה הפנויה בלבד, למדיניות מוניטרית לא תהיה השפעה על המשק.", "cm-i-rate"],
+    [`אם הבנק המרכזי ${more} והמשק היה בתעסוקה מלאה, ההשקעה והתוצר הלאומי יגדלו.`, "cm-state"],
+    [`אם הבנק המרכזי ${less} והמשק היה בתעסוקה מלאה, רק המחירים ירדו.`, "cm-prices"],
+  ];
+  return cmQuestion(
+    {
+      id: "l7-money-state",
+      topic: "חזרה: פעולות הבנק המרכזי, מצב מוצא לא ידוע",
+      prompt: `נתון משק סגור, שבו הביקוש לכסף תלוי ברמת התוצר הלאומי וההשקעה תלויה בשער הריבית. מערכת הבנקים שומרת תמיד על יחס הרזרבה החוקי. לא ידוע אם המשק באבטלה או בתעסוקה מלאה. בנסיבות המתוארות, איזה מההיגדים הבאים הוא הנכון ביותר?`,
+      explanation: "הגדלת כמות הכסף: m↑ → r↓ → I↑ → AD↑. באבטלה התוצר עולה והריבית נשארת נמוכה. בתעסוקה מלאה המחירים עולים, m/P חוזר למקומו, והריבית, ההשקעה והתוצר חוזרים למצב המוצא. הקטנת כמות הכסף: m↓ → r↑ → I↓ → AD↓ → Y*↓, בכל מצב מוצא, כי התוצר תמיד יכול לרדת. גם כשהצריכה הפרטית לא תלויה בריבית, ההשקעה תלויה בה, ולכן המדיניות משפיעה.",
+      lessonId: L7,
+    },
+    statementChoices(rng, [pick(trues, rng)], falses),
+  );
+}
+
 /* ---------- registry ---------- */
 
 const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
@@ -4837,7 +5034,7 @@ const registry: Record<string, ((rng: Rng) => SessionQuestion)[]> = {
   [L4]: [pEquilibrium(false), pEquilibrium(true), pChange, pMultiplier, bBasic, bReserveChange, bInjection(true), bInjection(false), bOffset, bConcepts, pFixedTax, pBalancedProp, pGapPolicy, pImportFromK, pFullEmployment, bTwoInjections, bWhichFalse, bOffsetMixed, bRatioToHold, bRatioAndCash, pGapBudget, bLevelsWhichFalse, sumOpenBalanced, sumBankOperation],
   [L5]: [cmFiscalUnemployment, cmFiscalFull, cmMonetaryUnemployment, cmMonetaryFull, cmContraction, cmTaxFinanced, cmPairs, cmGapRule, cmOnlyIf, cmModel, cmAlternatives, cmNumeric, cmConcepts, sumPolicies("unemployment"), sumPolicies("full")],
   [L6]: [bpComplete, bpDeals, bpRoman, bpNet, bpNetReserves, bpUnknown, bpMissing, bpRecorded, bpAffects, bpRegister, bpConcepts, cpUnknownState, cpCombined, cpCase, cpFinancing],
-  [L7]: [fxRate, fxCause, fxMeaning, fxIntervention, fxSterilize, fxConcepts, rvOpenValueAdded, rvGrossReports, rvSigns, rvIncomeItems, rvRedistribution, rvOpenModel, rvBalancedGap, rvPolicies, rvProposals, rvBankTarget, rvHoldRate],
+  [L7]: [fxRate, fxCause, fxMeaning, fxIntervention, fxSterilize, fxConcepts, rvOpenValueAdded, rvGrossReports, rvSigns, rvIncomeItems, rvRedistribution, rvOpenModel, rvBalancedGap, rvPolicies, rvProposals, rvBankTarget, rvHoldRate, rvTwoSectors, rvTwoTaxes, rvCounter, rvSpendingState, rvMoneyState],
 };
 
 export function generateForLesson(lessonId: string, rng: Rng): SessionQuestion[] {
